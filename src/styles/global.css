@@ -88,6 +88,25 @@ body {
   border-radius: 3px;
 }
 
+.terminal-poll {
+  padding: 0.4rem 1rem;
+  border-top: 1px solid #00FF41;
+  flex-shrink: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  color: var(--system);
+}
+
+.terminal-poll-q {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.terminal-poll-bar {
+  margin-top: 0.2rem;
+  letter-spacing: 1px;
+}
+
 .terminal-pulse {
   padding: 0.4rem 1rem;
   height: 32px;

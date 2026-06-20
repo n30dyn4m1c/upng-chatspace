@@ -45,6 +45,16 @@ interface LocalMessage {
   type: 'system' | 'error'
 }
 
+interface ActivePoll {
+  id: string
+  question: string
+  yesVotes: number
+  noVotes: number
+  voters: string[]
+  creatorHandle: string
+  expiresAt: number
+}
+
 const MAX_CHARS = 140
 const TTL_MS = 4 * 60 * 1000
 
@@ -56,6 +66,13 @@ function buildPulseBar(signalCount: number): string {
   const filled = Math.min(Math.floor(signalCount / 2), 10)
   const empty = 10 - filled
   return '\u2588'.repeat(filled) + '\u2591'.repeat(empty)
+}
+
+function buildVoteBar(yes: number, no: number, width = 20): string {
+  const total = yes + no
+  if (total === 0) return '\u2591'.repeat(width)
+  const yesFill = Math.round((yes / total) * width)
+  return '\u2588'.repeat(yesFill) + '\u2591'.repeat(width - yesFill)
 }
 
 function formatTTL(ms: number): string {
@@ -74,6 +91,7 @@ export default function Terminal() {
   const [localMessages, setLocalMessages] = useState<LocalMessage[]>([])
   const [rateLimited, setRateLimited] = useState(false)
   const [ttlDisplay, setTtlDisplay] = useState('--:--')
+  const [activePoll, setActivePoll] = useState<ActivePoll | null>(null)
   const feedEndRef = useRef<HTMLDivElement>(null)
   const lastSendRef = useRef<number>(0)
   const messagesRef = useRef<Message[]>([])
@@ -116,6 +134,36 @@ export default function Terminal() {
         .filter((msg) => msg.expiresAt > now)
 
       setMessages(docs)
+    })
+
+    return () => unsubscribe()
+  }, [])
+
+  // Real-time active-poll listener (latest non-expired poll)
+  useEffect(() => {
+    const q = query(
+      collection(db, 'polls'),
+      where('expiresAt', '>', Timestamp.now()),
+      orderBy('expiresAt', 'desc'),
+      limit(1)
+    )
+
+    const unsubscribe = onSnapshot(q, (snapshot) => {
+      if (snapshot.empty) {
+        setActivePoll(null)
+        return
+      }
+      const d = snapshot.docs[0]
+      const data = d.data()
+      setActivePoll({
+        id: d.id,
+        question: data.question,
+        yesVotes: data.yesVotes ?? 0,
+        noVotes: data.noVotes ?? 0,
+        voters: data.voters ?? [],
+        creatorHandle: data.creatorHandle ?? '',
+        expiresAt: data.expiresAt.toMillis()
+      })
     })
 
     return () => unsubscribe()
@@ -201,9 +249,109 @@ export default function Terminal() {
     }
   }, [user])
 
-  const handleCommand = useCallback((cmd: string) => {
-    console.log('[CMD]', cmd)
+  const pushLocal = useCallback((text: string, type: 'system' | 'error' = 'system') => {
+    setLocalMessages((prev) => [
+      ...prev,
+      {
+        id: `local-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        text,
+        timestamp: Date.now(),
+        type
+      }
+    ])
   }, [])
+
+  const handleCommand = useCallback(async (cmd: string) => {
+    if (!user) return
+
+    const result = parseCommand(cmd, {
+      uid: user.uid,
+      handle: user.handle,
+      email: user.email
+    })
+
+    // Local-only output (help text, parser validation errors, unknown commands)
+    if (result.type === 'local' || result.type === 'error') {
+      if (result.action === 'help' && Array.isArray(result.payload?.lines)) {
+        result.payload.lines.forEach((line: string) => pushLocal(line, 'system'))
+      } else {
+        pushLocal(result.payload?.text ?? '*** ERROR: command failed ***', 'error')
+      }
+      return
+    }
+
+    // Firestore-backed commands
+    try {
+      switch (result.action) {
+        case 'report':
+          await addDoc(collection(db, 'reports'), {
+            ...result.payload,
+            createdAt: serverTimestamp()
+          })
+          pushLocal(`*** SIGNAL FLAGGED: @${result.payload.targetHandle} reported for review ***`)
+          break
+
+        case 'poll':
+          await addDoc(collection(db, 'polls'), {
+            question: result.payload.question,
+            creatorUid: result.payload.creatorUid,
+            creatorHandle: result.payload.creatorHandle,
+            yesVotes: 0,
+            noVotes: 0,
+            voters: [],
+            createdAt: serverTimestamp(),
+            expiresAt: Timestamp.fromMillis(Date.now() + 24 * 60 * 60 * 1000)
+          })
+          pushLocal(`*** POLL LAUNCHED: "${result.payload.question}" — /vote yes|no ***`)
+          break
+
+        case 'suggest':
+          await addDoc(collection(db, 'suggestions'), {
+            ...result.payload,
+            createdAt: serverTimestamp()
+          })
+          pushLocal('*** SUGGESTION TRANSMITTED — thanks for the signal ***')
+          break
+
+        case 'vote': {
+          const pollsQuery = query(
+            collection(db, 'polls'),
+            where('expiresAt', '>', Timestamp.now()),
+            orderBy('expiresAt', 'desc'),
+            limit(1)
+          )
+          const pollSnap = await getDocs(pollsQuery)
+          if (pollSnap.empty) {
+            pushLocal('*** ERROR: no active poll to vote on ***', 'error')
+            break
+          }
+
+          const pollRef = doc(db, 'polls', pollSnap.docs[0].id)
+          await runTransaction(db, async (tx) => {
+            const fresh = await tx.get(pollRef)
+            if (!fresh.exists()) throw new Error('POLL_GONE')
+            const voters: string[] = fresh.data().voters ?? []
+            if (voters.includes(result.payload.voterUid)) {
+              throw new Error('ALREADY_VOTED')
+            }
+            tx.update(pollRef, {
+              [result.payload.choice === 'yes' ? 'yesVotes' : 'noVotes']: increment(1),
+              voters: arrayUnion(result.payload.voterUid)
+            })
+          })
+          pushLocal(`*** VOTE CAST: ${result.payload.choice.toUpperCase()} ***`)
+          break
+        }
+      }
+    } catch (err) {
+      if (err instanceof Error && err.message === 'ALREADY_VOTED') {
+        pushLocal('*** ERROR: you already voted on the active poll ***', 'error')
+      } else {
+        console.error('Command failed:', err)
+        pushLocal('*** ERROR: command failed to transmit ***', 'error')
+      }
+    }
+  }, [user, pushLocal])
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key !== 'Enter') return
@@ -227,15 +375,36 @@ export default function Terminal() {
   const remaining = MAX_CHARS - input.length
   const signalCount = messages.length
 
-  // Merge Firestore messages with local system messages for rendering
-  const allMessages = [
-    ...messages.map((m) => ({ ...m, sortKey: m.timestamp.getTime() })),
-    ...systemMessages.map((m) => ({
-      ...m,
-      uid: '',
-      expiresAt: 0,
-      reported: false,
+  // Hide polls that expired since the snapshot query was last bound
+  const livePoll = activePoll && activePoll.expiresAt > Date.now() ? activePoll : null
+  const pollTotalVotes = livePoll ? livePoll.yesVotes + livePoll.noVotes : 0
+  const pollHasVoted = livePoll ? livePoll.voters.includes(user?.uid ?? '') : false
+
+  // Merge Firestore messages, TTL system notices, and local command output for rendering
+  const feedItems = [
+    ...messages.map((m) => ({
+      id: m.id,
+      kind: m.type === 'system' ? ('system' as const) : ('user' as const),
+      timestamp: m.timestamp,
+      handle: m.handle,
+      text: m.text,
       sortKey: m.timestamp.getTime()
+    })),
+    ...systemMessages.map((m) => ({
+      id: m.id,
+      kind: 'system' as const,
+      timestamp: m.timestamp,
+      handle: '',
+      text: m.text,
+      sortKey: m.timestamp.getTime()
+    })),
+    ...localMessages.map((m) => ({
+      id: m.id,
+      kind: m.type === 'error' ? ('error' as const) : ('system' as const),
+      timestamp: new Date(m.timestamp),
+      handle: '',
+      text: m.text,
+      sortKey: m.timestamp
     }))
   ].sort((a, b) => a.sortKey - b.sortKey)
 
@@ -258,15 +427,15 @@ export default function Terminal() {
       {/* Message Feed */}
       <div className="terminal-feed">
         <div className="terminal-feed-inner">
-          {allMessages.map((msg) => (
+          {feedItems.map((msg) => (
             <div key={msg.id} style={{ marginBottom: '0.25rem' }}>
-              {msg.type === 'system' ? (
-                <span style={{ color: 'var(--system)' }}>
-                  [{formatTime(msg.timestamp)}] {msg.text}
-                </span>
-              ) : (
+              {msg.kind === 'user' ? (
                 <span style={{ color: 'var(--text)' }}>
                   [{formatTime(msg.timestamp)}] {msg.handle} &gt; {msg.text}
+                </span>
+              ) : (
+                <span style={{ color: msg.kind === 'error' ? 'var(--warn)' : 'var(--system)' }}>
+                  [{formatTime(msg.timestamp)}] {msg.text}
                 </span>
               )}
             </div>
@@ -274,6 +443,23 @@ export default function Terminal() {
           <div ref={feedEndRef} />
         </div>
       </div>
+
+      {/* Live Poll */}
+      {livePoll && (
+        <div className="terminal-poll">
+          <div className="terminal-poll-q">
+            [POLL] {livePoll.question}{' '}
+            <span style={{ color: 'var(--text)' }}>— {livePoll.creatorHandle}</span>
+          </div>
+          <div className="terminal-poll-bar">
+            <span style={{ color: 'var(--text)' }}>YES {livePoll.yesVotes}</span>{' '}
+            {buildVoteBar(livePoll.yesVotes, livePoll.noVotes)}{' '}
+            <span style={{ color: 'var(--warn)' }}>{livePoll.noVotes} NO</span>{' '}
+            | {pollTotalVotes} vote{pollTotalVotes === 1 ? '' : 's'}{' '}
+            | {pollHasVoted ? 'YOU VOTED' : '/vote yes|no'}
+          </div>
+        </div>
+      )}
 
       {/* Pulse Bar */}
       <div className="terminal-pulse">
