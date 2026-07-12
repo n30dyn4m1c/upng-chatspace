@@ -3,6 +3,7 @@
   --text: #00FF41;
   --system: #00BFFF;
   --warn: #FF4444;
+  --self: #FFFFFF;
 }
 
 *,
@@ -134,7 +135,7 @@ body {
   outline: none;
   color: var(--text);
   font-family: 'Courier New', Courier, monospace;
-  font-size: 0.85rem;
+  font-size: 1rem; /* 16px minimum stops iOS Safari auto-zooming the input */
   caret-color: var(--text);
 }
 
@@ -144,4 +145,26 @@ body {
 
 .terminal-input--flash {
   border: 1px solid var(--warn);
+}
+
+.terminal-send {
+  background: transparent;
+  border: 1px solid var(--text);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 0.85rem;
+  padding: 0.2rem 0.5rem;
+  margin-left: 0.5rem;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.terminal-send:active {
+  background: var(--text);
+  color: var(--bg);
+}
+
+.msg-fading {
+  opacity: 0.5;
+  transition: opacity 1s linear;
 }

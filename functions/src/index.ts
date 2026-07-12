@@ -6,10 +6,19 @@ admin.initializeApp()
 const db = admin.firestore()
 
 /**
- * Scheduled cleanup: runs every 1 minute to delete expired messages.
+ * Scheduled cleanup: hourly sweep of expired messages.
+ *
+ * NOTE: scheduled functions require the Blaze (pay-as-you-go) plan because
+ * they use Cloud Scheduler. On the free Spark plan, skip deploying functions
+ * entirely and enable a Firestore native TTL policy on `messages.expiresAt`
+ * instead (Console → Firestore → TTL, or:
+ *   gcloud firestore fields ttls update expiresAt \
+ *     --collection-group=messages --enable-ttl
+ * ). Clients already hide expired messages instantly via the query filter,
+ * so slower physical deletion is invisible to users.
  */
 export const scheduledCleanup = functions.pubsub
-  .schedule('every 1 minutes')
+  .schedule('every 60 minutes')
   .onRun(async () => {
     const now = admin.firestore.Timestamp.now()
     const expired = await db

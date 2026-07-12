@@ -22,18 +22,27 @@ interface UserContextValue {
   clearError: () => void
 }
 
-const ADJECTIVES = ['Silent', 'Swift', 'Ghost', 'Feral', 'Lone', 'Dark', 'Wild', 'Hidden', 'Quiet', 'Bright']
-const ANIMALS    = ['Kapul', 'Muruk', 'Magani', 'Pisin', 'Torosel', 'Rokrok', 'Kindam', 'Pukpuk', 'Sinek']
+const ADJECTIVES = [
+  'Silent', 'Swift', 'Ghost', 'Feral', 'Lone', 'Dark', 'Wild', 'Hidden', 'Quiet', 'Bright',
+  'Neon', 'Static', 'Rogue', 'Echo', 'Midnight', 'Electric', 'Solar', 'Shadow'
+]
+const ANIMALS = [
+  'Kapul', 'Muruk', 'Magani', 'Pisin', 'Torosel', 'Rokrok', 'Kindam', 'Pukpuk', 'Sinek',
+  'Kumul', 'Guria', 'Taragau'
+]
+
+// Marks the current browser session — cleared on [EXIT] so every fresh
+// login gets a brand-new identity, while a mid-chat page refresh keeps it.
+export const SESSION_KEY = 'chatspace-session'
+
+// Any address on upng.ac.pg or a subdomain (student.upng.ac.pg, staff.upng.ac.pg, ...)
+const DOMAIN_PATTERN = /@([a-z0-9-]+\.)*upng\.ac\.pg$/
 
 function generateHandle(): string {
   const adj    = ADJECTIVES[Math.floor(Math.random() * ADJECTIVES.length)]
   const animal = ANIMALS[Math.floor(Math.random() * ANIMALS.length)]
   const num    = Math.floor(Math.random() * 90) + 10
   return `${adj}_${animal}_${num}`
-}
-
-function todayString(): string {
-  return new Date().toISOString().split('T')[0]
 }
 
 const UserContext = createContext<UserContextValue>({
@@ -65,10 +74,10 @@ export function UserProvider({ children }: { children: ReactNode }) {
 
       const email = firebaseUser.email ?? ''
 
-      // Domain whitelist check
-      if (!email.endsWith('@student.upng.ac.pg')) {
+      // Domain whitelist check — students, staff, any UPNG subdomain
+      if (!DOMAIN_PATTERN.test(email.toLowerCase())) {
         await signOut(auth)
-        setError('ACCESS DENIED: UPNG student email required.')
+        setError('ACCESS DENIED: a upng.ac.pg email is required.')
         setUser(null)
         setLoading(false)
         return
@@ -77,7 +86,6 @@ export function UserProvider({ children }: { children: ReactNode }) {
       try {
         const userRef = doc(db, 'users', firebaseUser.uid)
         const snap    = await getDoc(userRef)
-        const today   = todayString()
 
         if (snap.exists()) {
           const data = snap.data()
@@ -93,14 +101,13 @@ export function UserProvider({ children }: { children: ReactNode }) {
 
           let handle = data.handle as string
 
-          // Handle rotation — new handle every day
-          if (data.handleDate !== today) {
+          // Handle rotation — fresh identity every new session/login.
+          // The marker survives page refreshes but is cleared on [EXIT]
+          // and gone when the browser tab/app is closed.
+          if (sessionStorage.getItem(SESSION_KEY) === null) {
             handle = generateHandle()
-            await updateDoc(userRef, {
-              handle,
-              handleDate: today,
-              lastSeen: serverTimestamp()
-            })
+            await updateDoc(userRef, { handle, lastSeen: serverTimestamp() })
+            sessionStorage.setItem(SESSION_KEY, '1')
           } else {
             await updateDoc(userRef, { lastSeen: serverTimestamp() })
           }
@@ -113,11 +120,11 @@ export function UserProvider({ children }: { children: ReactNode }) {
           await setDoc(userRef, {
             handle,
             email,
-            createdAt:  serverTimestamp(),
-            lastSeen:   serverTimestamp(),
-            banned:     false,
-            handleDate: today
+            createdAt: serverTimestamp(),
+            lastSeen:  serverTimestamp(),
+            banned:    false
           })
+          sessionStorage.setItem(SESSION_KEY, '1')
           setError(null)
           setUser({ uid: firebaseUser.uid, handle, email })
         }
