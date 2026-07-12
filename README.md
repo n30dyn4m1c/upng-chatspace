@@ -1,12 +1,12 @@
 # UPNG Chatspace
 
-Anonymous, ephemeral real-time chat for University of Papua New Guinea students. Messages self-destruct after 4 minutes. Identity rotates daily.
+Anonymous, ephemeral live chat for the University of Papua New Guinea community — students and staff. Messages self-destruct after 30 minutes. Identity rotates on every login.
 
 ## Overview
 
-- **Restricted access** — Google sign-in with `@student.upng.ac.pg` email required
-- **Pseudonymous** — random handles (e.g. `Silent_Kapul_42`) assigned on login and rotated each day
-- **Ephemeral** — messages expire after 4 minutes via server-side scheduled cleanup
+- **Restricted access** — Google sign-in with any `upng.ac.pg` email (including subdomains such as `student.upng.ac.pg`) required
+- **Pseudonymous** — random handles (e.g. `Silent_Kapul_42`) assigned fresh on every new session/login; email is never shown in chat
+- **Ephemeral** — messages disappear from the feed after 30 minutes; physical deletion via Firestore native TTL policy (free-plan friendly)
 - **140-character limit** — enforced client-side and in Firestore security rules
 - **Terminal UI** — retro green-on-black aesthetic, PWA-installable
 
@@ -45,9 +45,8 @@ upng-web-chat/
 
 **`users/{uid}`**
 ```
-handle        string   — daily-rotated pseudonym
+handle        string   — pseudonym, regenerated on every new session/login
 email         string
-handleDate    string   — YYYY-MM-DD, triggers rotation when stale
 lastSeen      timestamp
 banned        boolean
 ```
@@ -58,16 +57,25 @@ uid           string
 handle        string
 text          string   — max 140 chars
 timestamp     timestamp
-expiresAt     timestamp — now + 4 min
+expiresAt     timestamp — now + 30 min (also the Firestore TTL field)
 ```
 
 Additional collections (`polls`, `suggestions`, `reports`) are referenced by the command parser and ready for implementation.
 
-## Cloud Functions
+## Message Deletion (free-plan friendly)
+
+Deletion is decoupled from visibility:
+
+1. **Visibility** — clients query `expiresAt > now`, so a message vanishes from every screen the moment its 30 minutes are up. No server work required.
+2. **Physical deletion** — a Firestore **native TTL policy** on `messages.expiresAt` hard-deletes documents (typically within 24h of expiry). TTL policies work on the free Spark plan and cost nothing to run. Enable via Console → Firestore → *Time-to-live*, collection group `messages`, field `expiresAt`.
+
+## Cloud Functions (optional — Blaze plan only)
+
+Scheduled functions require Cloud Scheduler, which needs the Blaze (pay-as-you-go) plan. On Spark, **skip deploying functions** — the TTL policy above covers cleanup.
 
 | Function | Trigger | Behaviour |
 |---|---|---|
-| `scheduledCleanup` | Every 1 minute | Batch-deletes messages where `expiresAt < now` |
+| `scheduledCleanup` | Every 60 minutes | Batch-deletes messages where `expiresAt < now` (redundant with TTL policy) |
 | `onMessageCreate` | Firestore write | Auto-bans user and deletes message if > 100 messages in 10 minutes |
 
 ## Slash Commands
@@ -81,8 +89,9 @@ Type any of these in the chat input:
 | `/poll "Question"` | Start a 24-hour flash poll |
 | `/vote yes\|no` | Cast a vote on the active poll |
 | `/suggest "Idea"` | Submit a feature suggestion |
+| `/whoami` | Show your current session identity |
 
-`/help` is fully wired. The remaining commands have their parser logic complete; Firestore write handlers are pending.
+All commands are fully wired to Firestore.
 
 ## Local Development
 
@@ -108,17 +117,21 @@ npm run serve        # local emulator
 # Type-check + bundle frontend
 npm run build
 
-# Deploy everything (hosting, functions, firestore rules)
+# Free (Spark) plan — deploy hosting + rules only:
+firebase deploy --only hosting,firestore:rules
+
+# Blaze plan — deploy everything including functions:
 firebase deploy
 ```
 
-Hosting serves `dist/` as a SPA — all routes rewrite to `index.html`.
+Hosting serves `dist/` as a SPA — all routes rewrite to `index.html`. See `docs/DEPLOYMENT.md` for the full deploy/verification checklist and `docs/ONBOARDING.md` for the user-outreach playbook.
 
 ## Security Rules Summary
 
-- **Users**: authenticated reads; users write only their own document
-- **Messages**: authenticated reads; creates validated on `uid`, text length 1–140; deletes blocked (functions only)
-- **Domain whitelist**: `@student.upng.ac.pg` enforced in `UserContext` before any profile is created
+- **Users**: authenticated reads; users manage only their own document and can never change their own `banned` flag
+- **Messages**: authenticated reads; creates validated on `uid`, text length 1–140, and `expiresAt` capped at ~30 min; deletes blocked (TTL policy / functions only)
+- **Polls**: votes may only increment counters and append the caller's own uid to `voters`, once
+- **Domain whitelist**: any `upng.ac.pg` address (students + staff) enforced in `UserContext` before any profile is created
 
 ## PWA
 

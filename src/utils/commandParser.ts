@@ -16,6 +16,7 @@ const HELP_TEXT = [
   '/vote [yes|no]       — cast your vote on active poll',
   '/suggest "Idea"      — submit a feature suggestion',
   '/report @Handle      — flag a user for admin review',
+  '/whoami              — show your current identity',
   '/help                — show this reference',
   '*** END REFERENCE ***'
 ]
@@ -37,6 +38,18 @@ export function parseCommand(input: string, context: CommandContext): CommandRes
         type: 'local',
         action: 'help',
         payload: { lines: HELP_TEXT }
+      }
+
+    case '/whoami':
+      return {
+        type: 'local',
+        action: 'whoami',
+        payload: {
+          lines: [
+            `*** you are ${context.handle} — this identity resets at your next login ***`,
+            '*** your email is never shown to anyone in the chat ***'
+          ]
+        }
       }
 
     case '/report': {

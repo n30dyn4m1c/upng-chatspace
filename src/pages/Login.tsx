@@ -4,15 +4,15 @@ import { auth } from '../firebase'
 import { useUser } from '../context/UserContext'
 
 const BOOT_LINES = [
-  'UPNG CHATSPACE v1.0',
+  'UPNG CHATSPACE v1.1',
   'UNIVERSITY OF PAPUA NEW GUINEA',
-  'ANONYMOUS LIVE CHAT TERMINAL',
+  'LIVE ANONYMOUS CHAT — STUDENTS + STAFF',
   '━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━',
-  'INITIALIZING ENCRYPTION LAYER... OK',
-  'CHECKING DOMAIN WHITELIST......... OK',
-  'ESTABLISHING SECURE CHANNEL....... OK',
+  'NO NAMES. NO PROFILES. NO HISTORY.',
+  'FRESH IDENTITY EVERY LOGIN........ OK',
+  'MESSAGES SELF-DESTRUCT IN 30 MIN.. OK',
   '━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━',
-  'AUTHENTICATE TO CONTINUE.',
+  'SIGN IN WITH YOUR upng.ac.pg EMAIL.',
 ]
 
 const SEPARATOR_COLOR = 'var(--system)'

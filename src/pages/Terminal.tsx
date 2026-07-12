@@ -17,7 +17,7 @@ import {
   increment
 } from 'firebase/firestore'
 import { auth, db } from '../firebase'
-import { useUser } from '../context/UserContext'
+import { useUser, SESSION_KEY } from '../context/UserContext'
 import { parseCommand } from '../utils/commandParser'
 
 interface Message {
@@ -56,14 +56,19 @@ interface ActivePoll {
 }
 
 const MAX_CHARS = 140
-const TTL_MS = 4 * 60 * 1000
+// Messages stay visible for 30 minutes — long enough to hold a real
+// conversation, short enough that the feed is always fresh. Hard deletion
+// is handled by a Firestore TTL policy on `expiresAt` (see README).
+const TTL_MS = 30 * 60 * 1000
+// Messages in their last 5 minutes fade out as a "catch it before it's gone" cue
+const FADE_WINDOW_MS = 5 * 60 * 1000
 
 function formatTime(date: Date): string {
   return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false })
 }
 
 function buildPulseBar(signalCount: number): string {
-  const filled = Math.min(Math.floor(signalCount / 2), 10)
+  const filled = Math.min(Math.floor(signalCount / 5), 10)
   const empty = 10 - filled
   return '\u2588'.repeat(filled) + '\u2591'.repeat(empty)
 }
@@ -91,10 +96,12 @@ export default function Terminal() {
   const [localMessages, setLocalMessages] = useState<LocalMessage[]>([])
   const [rateLimited, setRateLimited] = useState(false)
   const [ttlDisplay, setTtlDisplay] = useState('--:--')
+  const [nowTick, setNowTick] = useState(Date.now())
   const [activePoll, setActivePoll] = useState<ActivePoll | null>(null)
   const feedEndRef = useRef<HTMLDivElement>(null)
   const lastSendRef = useRef<number>(0)
   const messagesRef = useRef<Message[]>([])
+  const welcomedRef = useRef(false)
 
   // Keep messagesRef in sync for use in interval callbacks
   useEffect(() => {
@@ -108,10 +115,12 @@ export default function Terminal() {
 
   // Real-time Firestore listener
   useEffect(() => {
+    // Descending + limit keeps the NEWEST 50 live messages — ascending would
+    // silently drop the most recent ones once the channel gets busy.
     const q = query(
       collection(db, 'messages'),
       where('expiresAt', '>', Timestamp.now()),
-      orderBy('expiresAt', 'asc'),
+      orderBy('expiresAt', 'desc'),
       limit(50)
     )
 
@@ -215,6 +224,7 @@ export default function Terminal() {
 
       const remaining = oldest - Date.now()
       setTtlDisplay(remaining > 0 ? formatTTL(remaining) : '0:00')
+      setNowTick(Date.now())
     }, 1000)
 
     return () => clearInterval(interval)
@@ -261,6 +271,15 @@ export default function Terminal() {
     ])
   }, [])
 
+  // Session welcome — tells the user who they are right now and how the
+  // channel works, so the anonymity + freshness pitch is explicit on entry
+  useEffect(() => {
+    if (!user || welcomedRef.current) return
+    welcomedRef.current = true
+    pushLocal(`*** you are ${user.handle} this session — new login, new identity ***`)
+    pushLocal('*** messages self-destruct after 30 minutes — /help for commands ***')
+  }, [user, pushLocal])
+
   const handleCommand = useCallback(async (cmd: string) => {
     if (!user) return
 
@@ -272,7 +291,7 @@ export default function Terminal() {
 
     // Local-only output (help text, parser validation errors, unknown commands)
     if (result.type === 'local' || result.type === 'error') {
-      if (result.action === 'help' && Array.isArray(result.payload?.lines)) {
+      if (Array.isArray(result.payload?.lines)) {
         result.payload.lines.forEach((line: string) => pushLocal(line, 'system'))
       } else {
         pushLocal(result.payload?.text ?? '*** ERROR: command failed ***', 'error')
@@ -353,10 +372,7 @@ export default function Terminal() {
     }
   }, [user, pushLocal])
 
-  const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key !== 'Enter') return
-    e.preventDefault()
-
+  const submitInput = () => {
     const trimmed = input.trim()
     if (!trimmed) return
 
@@ -368,12 +384,22 @@ export default function Terminal() {
     setInput('')
   }
 
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key !== 'Enter') return
+    e.preventDefault()
+    submitInput()
+  }
+
   const handleExit = () => {
+    // Clearing the session marker guarantees a fresh handle on the next login
+    sessionStorage.removeItem(SESSION_KEY)
     signOut(auth)
   }
 
   const remaining = MAX_CHARS - input.length
   const signalCount = messages.length
+  // Distinct handles among live messages — cheap presence signal, zero extra reads
+  const liveUsers = new Set(messages.map((m) => m.handle)).size
 
   // Hide polls that expired since the snapshot query was last bound
   const livePoll = activePoll && activePoll.expiresAt > Date.now() ? activePoll : null
@@ -388,7 +414,9 @@ export default function Terminal() {
       timestamp: m.timestamp,
       handle: m.handle,
       text: m.text,
-      sortKey: m.timestamp.getTime()
+      sortKey: m.timestamp.getTime(),
+      uid: m.uid,
+      expiresAt: m.expiresAt
     })),
     ...systemMessages.map((m) => ({
       id: m.id,
@@ -396,7 +424,9 @@ export default function Terminal() {
       timestamp: m.timestamp,
       handle: '',
       text: m.text,
-      sortKey: m.timestamp.getTime()
+      sortKey: m.timestamp.getTime(),
+      uid: '',
+      expiresAt: 0
     })),
     ...localMessages.map((m) => ({
       id: m.id,
@@ -404,7 +434,9 @@ export default function Terminal() {
       timestamp: new Date(m.timestamp),
       handle: '',
       text: m.text,
-      sortKey: m.timestamp
+      sortKey: m.timestamp,
+      uid: '',
+      expiresAt: 0
     }))
   ].sort((a, b) => a.sortKey - b.sortKey)
 
@@ -412,7 +444,7 @@ export default function Terminal() {
     <div className="terminal-container">
       {/* Header */}
       <div className="terminal-header">
-        <span>UPNG CHATSPACE v1.0 | SECURE CHANNEL ACTIVE</span>
+        <span>UPNG CHATSPACE | LIVE ANONYMOUS CHANNEL</span>
         <span>
           {user?.handle}{' '}
           <span
@@ -427,11 +459,27 @@ export default function Terminal() {
       {/* Message Feed */}
       <div className="terminal-feed">
         <div className="terminal-feed-inner">
+          {messages.length === 0 && (
+            <div style={{ marginBottom: '0.25rem', color: 'var(--system)' }}>
+              *** channel is quiet — be the first signal. nobody knows it&apos;s you ***
+            </div>
+          )}
           {feedItems.map((msg) => (
             <div key={msg.id} style={{ marginBottom: '0.25rem' }}>
               {msg.kind === 'user' ? (
-                <span style={{ color: 'var(--text)' }}>
-                  [{formatTime(msg.timestamp)}] {msg.handle} &gt; {msg.text}
+                <span
+                  className={
+                    msg.expiresAt > 0 && msg.expiresAt - nowTick < FADE_WINDOW_MS
+                      ? 'msg-fading'
+                      : undefined
+                  }
+                  style={{ color: 'var(--text)' }}
+                >
+                  [{formatTime(msg.timestamp)}]{' '}
+                  <span style={{ color: msg.uid === user?.uid ? 'var(--self)' : 'var(--text)' }}>
+                    {msg.handle}
+                  </span>
+                  {' '}&gt; {msg.text}
                 </span>
               ) : (
                 <span style={{ color: msg.kind === 'error' ? 'var(--warn)' : 'var(--system)' }}>
@@ -463,7 +511,7 @@ export default function Terminal() {
 
       {/* Pulse Bar */}
       <div className="terminal-pulse">
-        [NOISE] {buildPulseBar(signalCount)} {signalCount} signals | TTL: {ttlDisplay} | CHANNEL: OPEN
+        [LIVE] {buildPulseBar(signalCount)} {signalCount} signals | {liveUsers} chatting now | NEXT FADE: {ttlDisplay}
       </div>
 
       {/* Input Bar */}
@@ -478,12 +526,15 @@ export default function Terminal() {
             }
           }}
           onKeyDown={handleKeyDown}
-          placeholder="Type a message..."
+          placeholder="Say something... it's gone in 30 min"
           autoFocus
         />
         <span style={{ color: remaining < 10 ? 'var(--warn)' : 'var(--text)' }}>
           {remaining}/{MAX_CHARS}
         </span>
+        <button className="terminal-send" onClick={submitInput} aria-label="Send message">
+          [SEND]
+        </button>
       </div>
     </div>
   )
