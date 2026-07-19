@@ -76,7 +76,7 @@ export function UserProvider({ children }: { children: ReactNode }) {
 
       // Domain whitelist check — students, staff, any UPNG subdomain
       if (!DOMAIN_PATTERN.test(email.toLowerCase())) {
-        await signOut(auth)
+        await signOut(auth).catch(() => {})
         setError('ACCESS DENIED: a upng.ac.pg email is required.')
         setUser(null)
         setLoading(false)
@@ -92,7 +92,7 @@ export function UserProvider({ children }: { children: ReactNode }) {
 
           // Banned check
           if (data.banned === true) {
-            await signOut(auth)
+            await signOut(auth).catch(() => {})
             setError('ACCESS DENIED: ACCOUNT SUSPENDED.')
             setUser(null)
             setLoading(false)
@@ -105,11 +105,18 @@ export function UserProvider({ children }: { children: ReactNode }) {
           // The marker survives page refreshes but is cleared on [EXIT]
           // and gone when the browser tab/app is closed.
           if (sessionStorage.getItem(SESSION_KEY) === null) {
-            handle = generateHandle()
-            await updateDoc(userRef, { handle, lastSeen: serverTimestamp() })
+            const fresh = generateHandle()
+            try {
+              await updateDoc(userRef, { handle: fresh, lastSeen: serverTimestamp() })
+              handle = fresh
+            } catch {
+              // Rotation is best-effort — a transient write failure keeps the
+              // previous handle rather than blocking entry to the chat
+            }
             sessionStorage.setItem(SESSION_KEY, '1')
           } else {
-            await updateDoc(userRef, { lastSeen: serverTimestamp() })
+            // Presence stamp — no need to block login on it
+            updateDoc(userRef, { lastSeen: serverTimestamp() }).catch(() => {})
           }
 
           setError(null)

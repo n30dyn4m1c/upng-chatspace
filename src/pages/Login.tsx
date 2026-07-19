@@ -1,10 +1,15 @@
-import { useEffect, useState } from 'react'
-import { signInWithPopup, GoogleAuthProvider } from 'firebase/auth'
+import { useEffect, useRef, useState } from 'react'
+import {
+  signInWithPopup,
+  signInWithRedirect,
+  getRedirectResult,
+  GoogleAuthProvider
+} from 'firebase/auth'
 import { auth } from '../firebase'
 import { useUser } from '../context/UserContext'
 
 const BOOT_LINES = [
-  'UPNG CHATSPACE v1.1',
+  'UPNG CHATSPACE v1.2',
   'UNIVERSITY OF PAPUA NEW GUINEA',
   'LIVE ANONYMOUS CHAT — STUDENTS + STAFF',
   '━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━',
@@ -18,15 +23,64 @@ const BOOT_LINES = [
 const SEPARATOR_COLOR = 'var(--system)'
 const TEXT_COLOR      = 'var(--text)'
 
+// User dismissed the popup themselves — not an error, say nothing
+const IGNORED_CODES = new Set([
+  'auth/popup-closed-by-user',
+  'auth/cancelled-popup-request'
+])
+
+// Popup can't work in this environment (blocked, standalone PWA, in-app
+// browser, no window.open) — fall back to the full-page redirect flow
+const REDIRECT_FALLBACK_CODES = new Set([
+  'auth/popup-blocked',
+  'auth/operation-not-supported-in-this-environment',
+  'auth/web-storage-unsupported'
+])
+
+function mapAuthError(code?: string): string {
+  switch (code) {
+    case 'auth/unauthorized-domain':
+      return 'ERROR: This domain is not authorized for sign-in. Contact the admin.'
+    case 'auth/network-request-failed':
+      return 'ERROR: Network failure. Check your connection and try again.'
+    case 'auth/too-many-requests':
+      return 'ERROR: Too many attempts. Wait a moment and try again.'
+    case 'auth/user-disabled':
+      return 'ACCESS DENIED: This account has been disabled.'
+    case 'auth/operation-not-allowed':
+      return 'ERROR: Google sign-in is not enabled for this project. Contact the admin.'
+    default:
+      return 'ERROR: Authentication failed. Try again.'
+  }
+}
+
+function buildProvider(): GoogleAuthProvider {
+  const provider = new GoogleAuthProvider()
+  // Always show the account chooser — on shared lab machines the wrong
+  // cached account would otherwise sign in silently and get domain-rejected
+  provider.setCustomParameters({ prompt: 'select_account' })
+  return provider
+}
+
 export default function Login() {
   const { error: ctxError, clearError } = useUser()
 
   const [displayedLines, setDisplayedLines] = useState<string[]>([])
-  const [done, setDone]           = useState(false)
+  const [done, setDone]             = useState(false)
   const [localError, setLocalError] = useState<string | null>(null)
-  const [busy, setBusy]           = useState(false)
+  const [busy, setBusy]             = useState(false)
+  const bootTimerRef = useRef<ReturnType<typeof setInterval> | null>(null)
 
   const visibleError = ctxError ?? localError
+
+  // If we came back from a redirect sign-in, surface any failure it carried.
+  // (Success needs no handling here — onAuthStateChanged routes to /terminal.)
+  useEffect(() => {
+    getRedirectResult(auth).catch((err: unknown) => {
+      const code = (err as { code?: string }).code
+      setLocalError(mapAuthError(code))
+    })
+  }, [])
 
   // Typewriter boot sequence — setInterval so cleanup is one clearInterval call
   useEffect(() => {
@@ -66,37 +120,61 @@ export default function Login() {
       }
     }, 12)
 
+    bootTimerRef.current = id
     return () => clearInterval(id)
   }, [])
+
+  // Tap/click anywhere finishes the boot sequence instantly
+  const skipBoot = () => {
+    if (done) return
+    if (bootTimerRef.current) clearInterval(bootTimerRef.current)
+    setDisplayedLines([...BOOT_LINES])
+    setDone(true)
+  }
 
   async function handleAuth() {
     setLocalError(null)
     clearError()
     setBusy(true)
     try {
-      await signInWithPopup(auth, new GoogleAuthProvider())
+      await signInWithPopup(auth, buildProvider())
+      // Success — stay busy; onAuthStateChanged swaps the route momentarily
     } catch (err: unknown) {
-      const code = (err as { code?: string }).code
-      if (
-        code !== 'auth/popup-closed-by-user' &&
-        code !== 'auth/cancelled-popup-request'
-      ) {
-        setLocalError('ERROR: Authentication failed. Try again.')
+      const code = (err as { code?: string }).code ?? ''
+
+      if (IGNORED_CODES.has(code)) {
+        setBusy(false)
+        return
       }
-    } finally {
+
+      if (REDIRECT_FALLBACK_CODES.has(code)) {
+        try {
+          await signInWithRedirect(auth, buildProvider())
+          return // page is navigating away — keep the busy state
+        } catch (redirectErr: unknown) {
+          setLocalError(mapAuthError((redirectErr as { code?: string }).code))
+          setBusy(false)
+          return
+        }
+      }
+
+      setLocalError(mapAuthError(code))
       setBusy(false)
     }
   }
 
   return (
-    <div style={{
-      height: '100%',
-      display: 'flex',
-      alignItems: 'flex-start',
-      justifyContent: 'center',
-      paddingTop: '15vh',
-      backgroundColor: 'var(--bg)'
-    }}>
+    <div
+      onClick={skipBoot}
+      style={{
+        height: '100%',
+        display: 'flex',
+        alignItems: 'flex-start',
+        justifyContent: 'center',
+        paddingTop: '15vh',
+        backgroundColor: 'var(--bg)'
+      }}
+    >
       <div style={{ maxWidth: '520px', width: '100%', padding: '0 1.5rem' }}>
 
         {/* Boot lines */}
@@ -122,12 +200,15 @@ export default function Login() {
         {done && (
           <>
             {visibleError && (
-              <p style={{
-                color: 'var(--warn)',
-                marginTop: '1rem',
-                letterSpacing: '0.03em',
-                lineHeight: '1.5'
-              }}>
+              <p
+                role="alert"
+                style={{
+                  color: 'var(--warn)',
+                  marginTop: '1rem',
+                  letterSpacing: '0.03em',
+                  lineHeight: '1.5'
+                }}
+              >
                 {visibleError}
               </p>
             )}
@@ -135,26 +216,21 @@ export default function Login() {
             <button
               onClick={handleAuth}
               disabled={busy}
-              style={{
-                marginTop: '1.5rem',
-                display: 'block',
-                width: '100%',
-                padding: '0.65rem 1rem',
-                background: 'transparent',
-                color: 'var(--text)',
-                border: '1px solid var(--text)',
-                borderRadius: 0,
-                boxShadow: 'none',
-                fontFamily: 'inherit',
-                fontSize: '1rem',
-                letterSpacing: '0.08em',
-                cursor: busy ? 'not-allowed' : 'pointer',
-                opacity: busy ? 0.5 : 1,
-                transition: 'opacity 0.15s'
-              }}
+              className="login-auth-btn"
             >
               {busy ? '[ AUTHENTICATING... ]' : '[ AUTHENTICATE WITH UPNG EMAIL ]'}
             </button>
+
+            <p style={{
+              color: 'var(--system)',
+              marginTop: '0.75rem',
+              fontSize: '0.8rem',
+              lineHeight: '1.5'
+            }}>
+              If the sign-in window does not appear, allow pop-ups for this
+              site — or try again and we&apos;ll route you through a full-page
+              sign-in instead.
+            </p>
           </>
         )}
       </div>
