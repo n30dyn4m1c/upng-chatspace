@@ -8,6 +8,18 @@ export default defineConfig({
       usePolling: true
     }
   },
+  build: {
+    rollupOptions: {
+      output: {
+        // Split the heavy vendor code from app code so campus connections
+        // only re-download the small app chunk on each deploy
+        manualChunks: {
+          firebase: ['firebase/app', 'firebase/auth', 'firebase/firestore'],
+          react: ['react', 'react-dom', 'react-router-dom']
+        }
+      }
+    }
+  },
   plugins: [
     react(),
     VitePWA({
@@ -43,6 +55,11 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2}'],
+        // Firebase reserves /__/* on its hosting domains — most importantly
+        // /__/auth/handler, which the sign-in popup navigates to. Without this
+        // denylist the service worker serves the SPA shell there instead, the
+        // popup shows the app boot screen, and authentication never completes.
+        navigateFallbackDenylist: [/^\/__\//],
         runtimeCaching: [
           {
             urlPattern: /^https:\/\/firestore\.googleapis\.com\/.*/i,

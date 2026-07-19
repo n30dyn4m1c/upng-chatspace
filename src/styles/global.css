@@ -143,8 +143,9 @@ body {
   color: #00663a;
 }
 
+/* Inset shadow instead of a border so the flash never shifts the layout */
 .terminal-input--flash {
-  border: 1px solid var(--warn);
+  box-shadow: inset 0 0 0 1px var(--warn);
 }
 
 .terminal-send {
@@ -159,9 +160,60 @@ body {
   flex-shrink: 0;
 }
 
-.terminal-send:active {
+.terminal-send:active:not(:disabled) {
   background: var(--text);
   color: var(--bg);
+}
+
+.terminal-send:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.terminal-exit {
+  background: transparent;
+  border: none;
+  color: var(--warn);
+  font-family: inherit;
+  font-size: inherit;
+  cursor: pointer;
+  padding: 0;
+}
+
+.terminal-exit:hover,
+.terminal-exit:focus-visible {
+  text-decoration: underline;
+  outline: none;
+}
+
+/* Login page authenticate button */
+.login-auth-btn {
+  margin-top: 1.5rem;
+  display: block;
+  width: 100%;
+  padding: 0.65rem 1rem;
+  background: transparent;
+  color: var(--text);
+  border: 1px solid var(--text);
+  border-radius: 0;
+  box-shadow: none;
+  font-family: inherit;
+  font-size: 1rem;
+  letter-spacing: 0.08em;
+  cursor: pointer;
+  transition: opacity 0.15s, background 0.15s, color 0.15s;
+}
+
+.login-auth-btn:hover:not(:disabled),
+.login-auth-btn:focus-visible {
+  background: var(--text);
+  color: var(--bg);
+  outline: none;
+}
+
+.login-auth-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 
 .msg-fading {

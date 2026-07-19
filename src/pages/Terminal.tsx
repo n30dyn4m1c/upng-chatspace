@@ -230,6 +230,18 @@ export default function Terminal() {
     return () => clearInterval(interval)
   }, [])
 
+  const pushLocal = useCallback((text: string, type: 'system' | 'error' = 'system') => {
+    setLocalMessages((prev) => [
+      ...prev,
+      {
+        id: `local-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        text,
+        timestamp: Date.now(),
+        type
+      }
+    ])
+  }, [])
+
   const handleSend = useCallback(async (text: string) => {
     if (!user) return
 
@@ -256,20 +268,9 @@ export default function Terminal() {
       lastSendRef.current = Date.now()
     } catch (err) {
       console.error('Failed to send message:', err)
+      pushLocal('*** ERROR: signal lost — message not sent. check connection ***', 'error')
     }
-  }, [user])
-
-  const pushLocal = useCallback((text: string, type: 'system' | 'error' = 'system') => {
-    setLocalMessages((prev) => [
-      ...prev,
-      {
-        id: `local-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-        text,
-        timestamp: Date.now(),
-        type
-      }
-    ])
-  }, [])
+  }, [user, pushLocal])
 
   // Session welcome — tells the user who they are right now and how the
   // channel works, so the anonymity + freshness pitch is explicit on entry
@@ -393,7 +394,7 @@ export default function Terminal() {
   const handleExit = () => {
     // Clearing the session marker guarantees a fresh handle on the next login
     sessionStorage.removeItem(SESSION_KEY)
-    signOut(auth)
+    signOut(auth).catch((err) => console.error('Sign-out failed:', err))
   }
 
   const remaining = MAX_CHARS - input.length
@@ -447,12 +448,13 @@ export default function Terminal() {
         <span>UPNG CHATSPACE | LIVE ANONYMOUS CHANNEL</span>
         <span>
           {user?.handle}{' '}
-          <span
+          <button
             onClick={handleExit}
-            style={{ cursor: 'pointer', color: 'var(--warn)' }}
+            className="terminal-exit"
+            aria-label="Sign out"
           >
             [EXIT]
-          </span>
+          </button>
         </span>
       </div>
 
@@ -527,12 +529,19 @@ export default function Terminal() {
           }}
           onKeyDown={handleKeyDown}
           placeholder="Say something... it's gone in 30 min"
+          maxLength={MAX_CHARS}
           autoFocus
+          aria-label="Message input"
         />
         <span style={{ color: remaining < 10 ? 'var(--warn)' : 'var(--text)' }}>
           {remaining}/{MAX_CHARS}
         </span>
-        <button className="terminal-send" onClick={submitInput} aria-label="Send message">
+        <button
+          className="terminal-send"
+          onClick={submitInput}
+          disabled={input.trim().length === 0}
+          aria-label="Send message"
+        >
           [SEND]
         </button>
       </div>
