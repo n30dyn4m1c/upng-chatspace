@@ -1,6 +1,15 @@
 # UPNG Chatspace
 
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![Deploy to Firebase Hosting](https://github.com/n30dyn4m1c/upng-chatspace/actions/workflows/firebase-deploy.yml/badge.svg)](https://github.com/n30dyn4m1c/upng-chatspace/actions/workflows/firebase-deploy.yml)
+![React](https://img.shields.io/badge/React-18-61DAFB?logo=react&logoColor=black)
+![Firebase](https://img.shields.io/badge/Firebase-Auth%20%7C%20Firestore-FFCA28?logo=firebase&logoColor=black)
+
 Anonymous, ephemeral live chat for the University of Papua New Guinea community — students and staff. Messages self-destruct after 30 minutes. Identity rotates on every login. Nothing is archived, nothing is attributable.
+
+A terminal-styled PWA on Firebase: Google sign-in gated to `upng.ac.pg` addresses, pseudonymous handles generated per session, and a Firestore native TTL policy that clears messages without any server code running or Blaze billing required.
+
+**Live:** [upng-chatspace.web.app](https://upng-chatspace.web.app)
 
 ## Features
 
@@ -166,3 +175,14 @@ Scheduled functions require Cloud Scheduler (Blaze plan). On Spark, **skip deplo
 ## PWA
 
 Installable as a standalone PWA. Workbox precaches static assets and applies a `NetworkFirst` strategy (10 s timeout) to Firestore API calls for basic offline resilience. Firebase's reserved `/__/*` paths are excluded from the SPA navigation fallback so authentication always reaches the network.
+
+## Caveats
+
+- **Anonymity is pseudonymous, not legal anonymity.** Handles rotate per session and are never shown alongside an email, but the `uid` and email are still stored in Firestore against every message and profile document — this deters casual snooping, not a subpoena.
+- **Deletion has a delay.** Messages disappear from every screen the instant `expiresAt` passes, but the underlying document isn't physically removed until the Firestore TTL sweep runs, which can take up to 24 hours.
+- **Moderation is manual.** `/report` and rate-limited auto-bans (Cloud Functions, Blaze plan only) catch abuse; there's no automated content filtering beyond the 140-character cap.
+- **Cloud Functions are optional and Blaze-only.** On the free Spark plan, skip deploying `functions/` — the TTL policy alone covers cleanup, and `onMessageCreate` flood detection simply won't run.
+
+## Author
+
+Built by [Neo Malesa](https://github.com/n30dyn4m1c).
