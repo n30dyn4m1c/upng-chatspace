@@ -10,15 +10,47 @@ interface CommandContext {
   email: string
 }
 
+/**
+ * The command surface, described once.
+ *
+ * This list is the single source of truth for both the `/help` output and the
+ * command palette that opens when you type "/". Previously the only way to
+ * discover a command was to already know `/help` existed; now the same data
+ * drives an autocomplete, so the feature set teaches itself.
+ */
+export interface CommandSpec {
+  /** The command token, including the leading slash. */
+  name: string
+  /** Argument shape shown after the name, e.g. `"Question"`. */
+  args?: string
+  /** One line, lowercase, no trailing period — reads well in a list. */
+  hint: string
+  /** Text inserted when picked from the palette (caret lands at the end). */
+  insert: string
+}
+
+export const COMMANDS: CommandSpec[] = [
+  { name: '/poll', args: '"Question"', hint: 'start a 24-hour flash poll', insert: '/poll "' },
+  { name: '/vote', args: 'yes|no', hint: 'cast your vote on the active poll', insert: '/vote ' },
+  { name: '/suggest', args: '"Idea"', hint: 'send an idea to the admins', insert: '/suggest "' },
+  { name: '/report', args: '@Handle', hint: 'flag someone for admin review', insert: '/report @' },
+  { name: '/whoami', hint: 'show your identity for this session', insert: '/whoami' },
+  { name: '/help', hint: 'list every command', insert: '/help' }
+]
+
+/** Commands whose names start with `partial` ("/" matches everything). */
+export function matchCommands(partial: string): CommandSpec[] {
+  const q = partial.toLowerCase()
+  return COMMANDS.filter((c) => c.name.startsWith(q))
+}
+
 const HELP_TEXT = [
-  '*** UPNG CHATSPACE COMMAND REFERENCE ***',
-  '/poll "Question"     — start a 24hr flash poll',
-  '/vote [yes|no]       — cast your vote on active poll',
-  '/suggest "Idea"      — submit a feature suggestion',
-  '/report @Handle      — flag a user for admin review',
-  '/whoami              — show your current identity',
-  '/help                — show this reference',
-  '*** END REFERENCE ***'
+  'COMMAND REFERENCE',
+  ...COMMANDS.map((c) => {
+    const sig = c.args ? `${c.name} ${c.args}` : c.name
+    return `  ${sig.padEnd(20)}${c.hint}`
+  }),
+  'Type / in the message box to browse these without leaving the chat.'
 ]
 
 function parseQuotedArg(args: string): string | null {
@@ -46,8 +78,8 @@ export function parseCommand(input: string, context: CommandContext): CommandRes
         action: 'whoami',
         payload: {
           lines: [
-            `*** you are ${context.handle} — this identity resets at your next login ***`,
-            '*** your email is never shown to anyone in the chat ***'
+            `You are ${context.handle}. This identity resets at your next login.`,
+            'Your email is never shown to anyone in the chat.'
           ]
         }
       }
@@ -57,7 +89,7 @@ export function parseCommand(input: string, context: CommandContext): CommandRes
         return {
           type: 'local',
           action: 'error',
-          payload: { text: '*** ERROR: usage is /report @Handle ***' }
+          payload: { text: 'Usage: /report @Handle' }
         }
       }
       const targetHandle = args.startsWith('@') ? args.slice(1) : args
@@ -80,7 +112,7 @@ export function parseCommand(input: string, context: CommandContext): CommandRes
         return {
           type: 'local',
           action: 'error',
-          payload: { text: '*** ERROR: usage is /poll "Your question here" ***' }
+          payload: { text: 'Usage: /poll "Your question here"' }
         }
       }
       return {
@@ -100,7 +132,7 @@ export function parseCommand(input: string, context: CommandContext): CommandRes
         return {
           type: 'local',
           action: 'error',
-          payload: { text: '*** ERROR: usage is /vote yes or /vote no ***' }
+          payload: { text: 'Usage: /vote yes  —  or  —  /vote no' }
         }
       }
       return {
@@ -116,7 +148,7 @@ export function parseCommand(input: string, context: CommandContext): CommandRes
         return {
           type: 'local',
           action: 'error',
-          payload: { text: '*** ERROR: usage is /suggest "Your idea here" ***' }
+          payload: { text: 'Usage: /suggest "Your idea here"' }
         }
       }
       return {
@@ -134,7 +166,7 @@ export function parseCommand(input: string, context: CommandContext): CommandRes
       return {
         type: 'error',
         action: 'unknown',
-        payload: { text: `*** UNKNOWN COMMAND: ${command} — type /help for reference ***` }
+        payload: { text: `Unknown command: ${command}. Type / to see what's available.` }
       }
   }
 }

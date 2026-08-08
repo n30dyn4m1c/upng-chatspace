@@ -8,20 +8,12 @@ import {
 import { auth } from '../firebase'
 import { useUser } from '../context/UserContext'
 
-const BOOT_LINES = [
-  'UPNG CHATSPACE v1.2',
-  'UNIVERSITY OF PAPUA NEW GUINEA',
-  'LIVE ANONYMOUS CHAT — STUDENTS + STAFF',
-  '━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━',
-  'NO NAMES. NO PROFILES. NO HISTORY.',
-  'FRESH IDENTITY EVERY LOGIN........ OK',
-  'MESSAGES SELF-DESTRUCT IN 30 MIN.. OK',
-  '━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━',
-  'SIGN IN WITH YOUR upng.ac.pg EMAIL.',
-]
-
-const SEPARATOR_COLOR = 'var(--system)'
-const TEXT_COLOR      = 'var(--text)'
+// The one line still typed out character by character. The old boot sequence
+// made everyone wait through nine lines of ASCII before they could sign in;
+// keeping a single line preserves the terminal arrival without taxing the
+// hundredth visit.
+const TYPED = 'Campus is talking right now.'
+const TYPE_MS = 34
 
 // User dismissed the popup themselves — not an error, say nothing
 const IGNORED_CODES = new Set([
@@ -40,17 +32,17 @@ const REDIRECT_FALLBACK_CODES = new Set([
 function mapAuthError(code?: string): string {
   switch (code) {
     case 'auth/unauthorized-domain':
-      return 'ERROR: This domain is not authorized for sign-in. Contact the admin.'
+      return 'This domain is not authorised for sign-in. Contact the admin.'
     case 'auth/network-request-failed':
-      return 'ERROR: Network failure. Check your connection and try again.'
+      return 'Network failure. Check your connection and try again.'
     case 'auth/too-many-requests':
-      return 'ERROR: Too many attempts. Wait a moment and try again.'
+      return 'Too many attempts. Wait a moment and try again.'
     case 'auth/user-disabled':
-      return 'ACCESS DENIED: This account has been disabled.'
+      return 'Access denied — this account has been disabled.'
     case 'auth/operation-not-allowed':
-      return 'ERROR: Google sign-in is not enabled for this project. Contact the admin.'
+      return 'Google sign-in is not enabled for this project. Contact the admin.'
     default:
-      return 'ERROR: Authentication failed. Try again.'
+      return 'Authentication failed. Try again.'
   }
 }
 
@@ -62,75 +54,82 @@ function buildProvider(): GoogleAuthProvider {
   return provider
 }
 
+const PILLARS = [
+  {
+    title: 'No names',
+    body: 'A random handle every login. Your email is never shown.',
+    icon: (
+      <path
+        d="M12 3l7 4v5c0 4-3 7-7 9-4-2-7-5-7-9V7l7-4z"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.8"
+        strokeLinejoin="round"
+      />
+    )
+  },
+  {
+    title: 'No history',
+    body: 'Nothing is archived. There is no profile to look up later.',
+    icon: (
+      <>
+        <circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" strokeWidth="1.8" />
+        <path d="M5 5l14 14" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+      </>
+    )
+  },
+  {
+    title: '30 minutes',
+    body: 'Every message deletes itself. Miss it and it never happened.',
+    icon: (
+      <>
+        <circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" strokeWidth="1.8" />
+        <path
+          d="M12 7.5V12l3 2"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.8"
+          strokeLinecap="round"
+        />
+      </>
+    )
+  }
+]
+
 export default function Login() {
   const { error: ctxError, clearError } = useUser()
 
-  const [displayedLines, setDisplayedLines] = useState<string[]>([])
-  const [done, setDone]             = useState(false)
+  const [typed, setTyped] = useState('')
+  const [busy, setBusy] = useState(false)
   const [localError, setLocalError] = useState<string | null>(null)
-  const [busy, setBusy]             = useState(false)
-  const bootTimerRef = useRef<ReturnType<typeof setInterval> | null>(null)
+  const timerRef = useRef<ReturnType<typeof setInterval> | null>(null)
 
   const visibleError = ctxError ?? localError
+  const typingDone = typed.length === TYPED.length
 
   // If we came back from a redirect sign-in, surface any failure it carried.
   // (Success needs no handling here — onAuthStateChanged routes to /terminal.)
   useEffect(() => {
     getRedirectResult(auth).catch((err: unknown) => {
-      const code = (err as { code?: string }).code
-      setLocalError(mapAuthError(code))
+      setLocalError(mapAuthError((err as { code?: string }).code))
     })
   }, [])
 
-  // Typewriter boot sequence — setInterval so cleanup is one clearInterval call
   useEffect(() => {
-    const state = { lineIdx: 0, charIdx: 0, pause: 6 }
-    const displayed: string[] = []
-
+    const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    if (reduced) {
+      setTyped(TYPED)
+      return
+    }
+    let i = 0
     const id = setInterval(() => {
-      // Inter-line pause countdown
-      if (state.pause > 0) {
-        state.pause--
-        return
-      }
-
-      if (state.lineIdx >= BOOT_LINES.length) {
-        clearInterval(id)
-        setDone(true)
-        return
-      }
-
-      const target      = BOOT_LINES[state.lineIdx]
-      const isSeparator = target.startsWith('━')
-
-      if (isSeparator) {
-        displayed[state.lineIdx] = target
-        setDisplayedLines([...displayed])
-        state.lineIdx++
-        state.charIdx = 0
-        state.pause   = 6          // ~72ms gap after separator
-      } else if (state.charIdx < target.length) {
-        state.charIdx++
-        displayed[state.lineIdx] = target.slice(0, state.charIdx)
-        setDisplayedLines([...displayed])
-      } else {
-        state.lineIdx++
-        state.charIdx = 0
-        state.pause   = 6          // ~72ms gap after each line
-      }
-    }, 12)
-
-    bootTimerRef.current = id
+      i++
+      setTyped(TYPED.slice(0, i))
+      if (i >= TYPED.length) clearInterval(id)
+    }, TYPE_MS)
+    timerRef.current = id
     return () => clearInterval(id)
   }, [])
-
-  // Tap/click anywhere finishes the boot sequence instantly
-  const skipBoot = () => {
-    if (done) return
-    if (bootTimerRef.current) clearInterval(bootTimerRef.current)
-    setDisplayedLines([...BOOT_LINES])
-    setDone(true)
-  }
 
   async function handleAuth() {
     setLocalError(null)
@@ -164,76 +163,73 @@ export default function Login() {
   }
 
   return (
-    <div
-      onClick={skipBoot}
-      style={{
-        height: '100%',
-        display: 'flex',
-        alignItems: 'flex-start',
-        justifyContent: 'center',
-        paddingTop: '15vh',
-        backgroundColor: 'var(--bg)'
-      }}
-    >
-      <div style={{ maxWidth: '520px', width: '100%', padding: '0 1.5rem' }}>
+    <>
+      <div className="ambient" aria-hidden="true" />
 
-        {/* Boot lines */}
-        {displayedLines.map((line, i) => (
-          <p
-            key={i}
-            style={{
-              color: line.startsWith('━') ? SEPARATOR_COLOR : TEXT_COLOR,
-              marginBottom: '0.15rem',
-              whiteSpace: 'pre',
-              lineHeight: '1.7'
-            }}
-          >
-            {line}
-            {/* Blinking cursor trails the last typed line */}
-            {i === displayedLines.length - 1 && !done && (
-              <span className="cursor" />
-            )}
+      <main className="entry">
+        <div className="entry-inner">
+          <span className="entry-badge">
+            <span className="livedot" aria-hidden="true" />
+            University of Papua New Guinea
+          </span>
+
+          <h1 className="entry-title">
+            <span>
+              {typed}
+              {!typingDone && <span className="caret" aria-hidden="true" />}
+            </span>
+            <em>Nobody knows who.</em>
+          </h1>
+
+          <p className="entry-sub">
+            One live channel for UPNG students and staff. You arrive as someone
+            new every time, and everything said here is deleted thirty minutes
+            after it&apos;s said.
           </p>
-        ))}
 
-        {/* Post-sequence UI */}
-        {done && (
-          <>
-            {visibleError && (
-              <p
-                role="alert"
-                style={{
-                  color: 'var(--warn)',
-                  marginTop: '1rem',
-                  letterSpacing: '0.03em',
-                  lineHeight: '1.5'
-                }}
+          <div className="pillars">
+            {PILLARS.map((p, i) => (
+              <div
+                className="pillar"
+                key={p.title}
+                style={{ animationDelay: `${400 + i * 110}ms` }}
               >
-                {visibleError}
-              </p>
-            )}
+                <span className="pillar-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24">{p.icon}</svg>
+                </span>
+                <span>
+                  <b>{p.title}</b>
+                  <span>{p.body}</span>
+                </span>
+                <span className="pillar-ok" aria-hidden="true">
+                  OK
+                </span>
+              </div>
+            ))}
+          </div>
 
-            <button
-              onClick={handleAuth}
-              disabled={busy}
-              className="login-auth-btn"
-            >
-              {busy ? '[ AUTHENTICATING... ]' : '[ AUTHENTICATE WITH UPNG EMAIL ]'}
-            </button>
+          {visibleError && (
+            <div className="entry-alert" role="alert">
+              <span aria-hidden="true">!</span>
+              <span>{visibleError}</span>
+            </div>
+          )}
 
-            <p style={{
-              color: 'var(--system)',
-              marginTop: '0.75rem',
-              fontSize: '0.8rem',
-              lineHeight: '1.5'
-            }}>
-              If the sign-in window does not appear, allow pop-ups for this
-              site — or try again and we&apos;ll route you through a full-page
-              sign-in instead.
-            </p>
-          </>
-        )}
-      </div>
-    </div>
+          <button
+            onClick={handleAuth}
+            disabled={busy}
+            className="btn btn--primary btn--lg"
+          >
+            {busy ? 'Opening sign-in…' : 'Continue with UPNG email'}
+          </button>
+
+          <p className="entry-note">
+            Any <b>upng.ac.pg</b> address, students and staff. If no sign-in
+            window appears, allow pop-ups — or press the button again and
+            we&apos;ll route you through a full-page sign-in.
+          </p>
+        </div>
+      </main>
+    </>
   )
 }

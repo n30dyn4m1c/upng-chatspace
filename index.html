@@ -3,10 +3,32 @@
   <head>
     <meta charset="UTF-8" />
     <link rel="icon" type="image/x-icon" href="/favicon.ico" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#000000" />
-    <meta name="description" content="upng-chatspace — Terminal Interface" />
-    <title>upng-chatspace</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#04070a" />
+    <meta name="color-scheme" content="dark" />
+    <meta
+      name="description"
+      content="UPNG Chatspace — one live, anonymous channel for University of Papua New Guinea students and staff. New identity every login. Every message deletes itself after 30 minutes."
+    />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta property="og:title" content="UPNG Chatspace" />
+    <meta
+      property="og:description"
+      content="Campus is talking right now. Nobody knows who. Gone in 30 minutes."
+    />
+    <meta property="og:type" content="website" />
+    <title>UPNG Chatspace — live, anonymous, gone in 30 minutes</title>
+    <style>
+      /* Painted before the bundle parses so the first frame is already the
+         app's own dark surface, not a white flash on a slow campus link. */
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        background: #04070a;
+      }
+    </style>
   </head>
   <body>
     <div id="root"></div>

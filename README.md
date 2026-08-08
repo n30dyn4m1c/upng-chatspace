@@ -8,8 +8,11 @@ Anonymous, ephemeral live chat for the University of Papua New Guinea community 
 - **Pseudonymous** — random handles (e.g. `Silent_Kapul_42`) assigned fresh on every new session/login; email is never shown in chat
 - **Ephemeral** — messages vanish from every screen after 30 minutes; physical deletion via Firestore native TTL policy (free-plan friendly)
 - **140-character limit** — enforced client-side and in Firestore security rules
-- **Live polls, reports, suggestions** — slash commands wired to Firestore
-- **Terminal UI** — retro green-on-black aesthetic, installable as a PWA
+- **Live polls** — tap to vote on the poll card, or use `/vote`; results stay hidden until you've answered so the tally can't anchor your choice
+- **Reports and suggestions** — slash commands wired to Firestore
+- **Command palette** — typing `/` opens an autocomplete over every command, so the feature set is discoverable without reading docs
+- **Visible decay** — each message carries a life rail that drains over its 30 minutes, then dims and desaturates in its final minutes
+- **Terminal UI** — monospace, phosphor-on-near-black, installable as a PWA
 - **Resilient sign-in** — popup auth with automatic fallback to full-page redirect when pop-ups are blocked (mobile browsers, standalone PWA, in-app browsers)
 
 ## Tech Stack
@@ -22,6 +25,36 @@ Anonymous, ephemeral live chat for the University of Papua New Guinea community 
 | Routing | React Router v6 |
 | CI/CD | GitHub Actions → Firebase Hosting on push to `master` |
 
+## Design System
+
+The interface is a terminal, deliberately — but a designed one. Everything
+lives in `src/styles/global.css`, which is organised as tokens first, then
+components, and carries the reasoning inline.
+
+**One idea drives the whole thing: decay is visible.** Each message has a life
+rail in the gutter whose fill is the fraction of its 30 minutes remaining; it
+drains continuously, then the row dims and desaturates in its last five
+minutes and again in its last sixty seconds. The status rail counts down to
+the next deletion. The product's central promise is something you watch
+happen rather than something you read in a tagline.
+
+**Colour is a small, meaningful set.** A cool near-black surface lifted in
+three steps, lit by one phosphor green that means *live, yours, act on this*.
+Plasma blue is the system talking, ember red is a warning, and solar amber
+belongs to polls. Speaker colours are derived from the handle string
+(`src/utils/identity.ts`) and restricted to the 120°–300° cool arc, so a
+handle can never be confused with an alert — and because the colour and its
+sigil are derived, not stored, they rotate automatically when the handle does.
+
+**Type is one monospace family** across a clamped six-step scale, so the
+layout holds from a 320px campus phone up to a projector without a single
+width media query.
+
+**Motion is two curves and no decoration that carries meaning.** Everything
+animated is also expressed in colour, position or text, which is why
+`prefers-reduced-motion` can switch all of it off with no loss of
+information.
+
 ## Project Structure
 
 ```
@@ -33,12 +66,21 @@ upng-chatspace/
 │   ├── context/
 │   │   └── UserContext.tsx      # Auth state, profile, per-login handle rotation
 │   ├── pages/
-│   │   ├── Login.tsx            # Boot sequence + Google OAuth (popup → redirect fallback)
-│   │   └── Terminal.tsx         # Main chat interface
+│   │   ├── Login.tsx            # Entry screen + Google OAuth (popup → redirect fallback)
+│   │   └── Terminal.tsx         # Chat orchestration: live data, clocks, actions
+│   ├── components/
+│   │   ├── Composer.tsx         # Message box, command palette, character meter
+│   │   ├── MessageRow.tsx       # One message + its draining TTL rail
+│   │   ├── PollCard.tsx         # Live poll with tap-to-vote
+│   │   ├── StatusRail.tsx       # Signal count, presence, next-fade countdown
+│   │   ├── IdentityReveal.tsx   # Handle reveal shown once per session
+│   │   ├── Sigil.tsx            # Per-handle glyph + colour
+│   │   └── Toasts.tsx           # Transient feedback (kept out of the transcript)
 │   ├── utils/
-│   │   └── commandParser.ts     # Slash command parser
+│   │   ├── commandParser.ts     # Command specs + slash command parser
+│   │   └── identity.ts          # Deterministic hue/sigil derived from a handle
 │   └── styles/
-│       └── global.css           # Terminal theme
+│       └── global.css           # Design system: tokens, components, motion
 ├── functions/
 │   └── src/index.ts             # Optional: scheduled cleanup + flood detection (Blaze only)
 ├── firestore.rules              # Security rules
@@ -51,7 +93,7 @@ upng-chatspace/
 1. `Login.tsx` calls `signInWithPopup` with the Google provider (`prompt: select_account`, so shared lab machines always get the account chooser).
 2. If the environment can't do pop-ups (`auth/popup-blocked`, standalone PWA, in-app browser), it automatically falls back to `signInWithRedirect`; redirect errors are surfaced via `getRedirectResult` on the next load.
 3. `UserContext` validates the email against the `upng.ac.pg` domain pattern (subdomains included), rejects banned accounts, and creates/rotates the pseudonymous profile in `users/{uid}`.
-4. Handle rotation is per browser session: a `sessionStorage` marker survives page refreshes but is cleared by `[EXIT]` or closing the tab — so every real login gets a brand-new identity.
+4. Handle rotation is per browser session: a `sessionStorage` marker survives page refreshes but is cleared by **Exit** or closing the tab — so every real login gets a brand-new identity.
 
 ### Why the service worker config matters
 
@@ -109,6 +151,14 @@ Deletion is decoupled from visibility:
 | `/vote yes\|no` | Cast a vote on the active poll |
 | `/suggest "Idea"` | Submit a feature suggestion |
 | `/whoami` | Show your current session identity |
+
+Typing `/` in the message box opens a command palette over the same list —
+`↑`/`↓` to choose, `Tab` to insert, `Esc` to close. `COMMANDS` in
+`src/utils/commandParser.ts` is the single source of truth for both the
+palette and `/help`, so adding a command there surfaces it in both places.
+
+Other keyboard shortcuts: `↑` on an empty box recalls your last message,
+`Esc` clears the box.
 
 ## Local Development
 

@@ -77,7 +77,7 @@ export function UserProvider({ children }: { children: ReactNode }) {
       // Domain whitelist check — students, staff, any UPNG subdomain
       if (!DOMAIN_PATTERN.test(email.toLowerCase())) {
         await signOut(auth).catch(() => {})
-        setError('ACCESS DENIED: a upng.ac.pg email is required.')
+        setError('Access denied — sign in with a upng.ac.pg email address.')
         setUser(null)
         setLoading(false)
         return
@@ -93,7 +93,7 @@ export function UserProvider({ children }: { children: ReactNode }) {
           // Banned check
           if (data.banned === true) {
             await signOut(auth).catch(() => {})
-            setError('ACCESS DENIED: ACCOUNT SUSPENDED.')
+            setError('Access denied — this account has been suspended.')
             setUser(null)
             setLoading(false)
             return
@@ -137,7 +137,7 @@ export function UserProvider({ children }: { children: ReactNode }) {
         }
       } catch (err) {
         console.error('Profile error:', err)
-        setError('ERROR: Failed to load user profile.')
+        setError('Could not load your profile. Try again in a moment.')
         setUser(null)
       }
 

@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect, useCallback } from 'react'
+import { useState, useRef, useEffect, useCallback, useMemo } from 'react'
 import { signOut } from 'firebase/auth'
 import {
   collection,
@@ -19,101 +19,87 @@ import {
 import { auth, db } from '../firebase'
 import { useUser, SESSION_KEY } from '../context/UserContext'
 import { parseCommand } from '../utils/commandParser'
+import { useToast } from '../components/Toasts'
+import MessageRow, { FeedMessage } from '../components/MessageRow'
+import PollCard, { ActivePoll } from '../components/PollCard'
+import StatusRail from '../components/StatusRail'
+import Composer from '../components/Composer'
+import IdentityReveal from '../components/IdentityReveal'
+import Sigil from '../components/Sigil'
 
-interface Message {
-  id: string
-  uid: string
-  text: string
-  handle: string
-  timestamp: Date
-  expiresAt: number
-  type: 'user' | 'system'
-  reported: boolean
-}
-
-interface SystemMessage {
-  id: string
-  text: string
-  timestamp: Date
-  type: 'system'
-}
-
-interface LocalMessage {
+interface Note {
   id: string
   text: string
   timestamp: number
-  type: 'system' | 'error'
+  kind: 'system' | 'error'
 }
 
-interface ActivePoll {
-  id: string
-  question: string
-  yesVotes: number
-  noVotes: number
-  voters: string[]
-  creatorHandle: string
-  expiresAt: number
-}
+/** Messages and system notes interleaved into one chronological transcript. */
+type StreamItem =
+  | { kind: 'msg'; key: string; at: number; msg: FeedMessage; grouped: boolean }
+  | { kind: 'note'; key: string; at: number; note: Note }
 
 const MAX_CHARS = 140
 // Messages stay visible for 30 minutes — long enough to hold a real
 // conversation, short enough that the feed is always fresh. Hard deletion
 // is handled by a Firestore TTL policy on `expiresAt` (see README).
 const TTL_MS = 30 * 60 * 1000
-// Messages in their last 5 minutes fade out as a "catch it before it's gone" cue
-const FADE_WINDOW_MS = 5 * 60 * 1000
-
-function formatTime(date: Date): string {
-  return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false })
-}
-
-function buildPulseBar(signalCount: number): string {
-  const filled = Math.min(Math.floor(signalCount / 5), 10)
-  const empty = 10 - filled
-  return '\u2588'.repeat(filled) + '\u2591'.repeat(empty)
-}
-
-function buildVoteBar(yes: number, no: number, width = 20): string {
-  const total = yes + no
-  if (total === 0) return '\u2591'.repeat(width)
-  const yesFill = Math.round((yes / total) * width)
-  return '\u2588'.repeat(yesFill) + '\u2591'.repeat(width - yesFill)
-}
-
-function formatTTL(ms: number): string {
-  if (ms <= 0) return '0:00'
-  const totalSeconds = Math.ceil(ms / 1000)
-  const minutes = Math.floor(totalSeconds / 60)
-  const seconds = totalSeconds % 60
-  return `${minutes}:${seconds.toString().padStart(2, '0')}`
-}
+const COOLDOWN_MS = 2000
+// The feed advances on a slow tick and lets CSS interpolate the message life
+// rails in between, so 50 rows aren't rebuilt every second on a cheap phone.
+const FEED_TICK_MS = 10_000
+// A user is "following" the feed while within this distance of the bottom
+const AT_BOTTOM_PX = 80
+// Marks that the identity reveal has already played this browser session
+const REVEAL_KEY = 'chatspace-revealed'
+// Most system notes anyone will ever scroll back to
+const MAX_NOTES = 30
 
 export default function Terminal() {
   const { user } = useUser()
-  const [messages, setMessages] = useState<Message[]>([])
-  const [systemMessages, setSystemMessages] = useState<SystemMessage[]>([])
-  const [input, setInput] = useState('')
-  const [localMessages, setLocalMessages] = useState<LocalMessage[]>([])
-  const [rateLimited, setRateLimited] = useState(false)
-  const [ttlDisplay, setTtlDisplay] = useState('--:--')
-  const [nowTick, setNowTick] = useState(Date.now())
-  const [activePoll, setActivePoll] = useState<ActivePoll | null>(null)
-  const feedEndRef = useRef<HTMLDivElement>(null)
-  const lastSendRef = useRef<number>(0)
-  const messagesRef = useRef<Message[]>([])
-  const welcomedRef = useRef(false)
+  const { toast } = useToast()
 
-  // Keep messagesRef in sync for use in interval callbacks
+  const [messages, setMessages] = useState<FeedMessage[]>([])
+  const [notes, setNotes] = useState<Note[]>([])
+  const [activePoll, setActivePoll] = useState<ActivePoll | null>(null)
+  const [now, setNow] = useState(Date.now())
+  const [countdownMs, setCountdownMs] = useState<number | null>(null)
+  const [cooldownMs, setCooldownMs] = useState(0)
+  const [online, setOnline] = useState(true)
+  const [unread, setUnread] = useState(0)
+  const [showReveal, setShowReveal] = useState(
+    () => sessionStorage.getItem(REVEAL_KEY) === null
+  )
+
+  const feedRef = useRef<HTMLDivElement>(null)
+  const bottomRef = useRef<HTMLDivElement>(null)
+  const followingRef = useRef(true)
+  const lastSendRef = useRef(0)
+  const messagesRef = useRef<FeedMessage[]>([])
+  const seenCountRef = useRef(0)
+
   useEffect(() => {
     messagesRef.current = messages
   }, [messages])
 
-  // Auto-scroll on new messages
-  useEffect(() => {
-    feedEndRef.current?.scrollIntoView({ behavior: 'smooth' })
-  }, [messages, systemMessages, localMessages])
+  const pushNote = useCallback((text: string, kind: 'system' | 'error' = 'system') => {
+    setNotes((prev) =>
+      [
+        ...prev,
+        {
+          id: `n-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+          text,
+          timestamp: Date.now(),
+          kind
+        }
+        // Notes have no TTL of their own, so a tab left open all day would
+        // otherwise grow an unbounded transcript of expiry notices
+      ].slice(-MAX_NOTES)
+    )
+  }, [])
 
-  // Real-time Firestore listener
+  /* ---------------------------------------------------------------- live data */
+
   useEffect(() => {
     // Descending + limit keeps the NEWEST 50 live messages — ascending would
     // silently drop the most recent ones once the channel gets busy.
@@ -124,31 +110,38 @@ export default function Terminal() {
       limit(50)
     )
 
-    const unsubscribe = onSnapshot(q, (snapshot) => {
-      const now = Date.now()
-      const docs: Message[] = snapshot.docs
-        .map((d) => {
-          const data = d.data()
-          return {
-            id: d.id,
-            uid: data.uid,
-            text: data.text,
-            handle: data.handle,
-            timestamp: data.timestamp?.toDate() ?? new Date(),
-            expiresAt: data.expiresAt.toMillis(),
-            type: data.type as 'user' | 'system',
-            reported: data.reported ?? false
-          }
-        })
-        .filter((msg) => msg.expiresAt > now)
+    const unsubscribe = onSnapshot(
+      q,
+      (snapshot) => {
+        setOnline(true)
+        const cutoff = Date.now()
+        const docs: FeedMessage[] = snapshot.docs
+          .map((d) => {
+            const data = d.data()
+            return {
+              id: d.id,
+              uid: data.uid as string,
+              handle: data.handle as string,
+              text: data.text as string,
+              timestamp: data.timestamp?.toDate() ?? new Date(),
+              expiresAt: data.expiresAt.toMillis() as number,
+              own: false
+            }
+          })
+          .filter((m) => m.expiresAt > cutoff)
+          .sort((a, b) => a.timestamp.getTime() - b.timestamp.getTime())
 
-      setMessages(docs)
-    })
+        setMessages(docs)
+      },
+      (err) => {
+        console.error('Message stream error:', err)
+        setOnline(false)
+      }
+    )
 
     return () => unsubscribe()
   }, [])
 
-  // Real-time active-poll listener (latest non-expired poll)
   useEffect(() => {
     const q = query(
       collection(db, 'polls'),
@@ -157,394 +150,410 @@ export default function Terminal() {
       limit(1)
     )
 
-    const unsubscribe = onSnapshot(q, (snapshot) => {
-      if (snapshot.empty) {
-        setActivePoll(null)
-        return
-      }
-      const d = snapshot.docs[0]
-      const data = d.data()
-      setActivePoll({
-        id: d.id,
-        question: data.question,
-        yesVotes: data.yesVotes ?? 0,
-        noVotes: data.noVotes ?? 0,
-        voters: data.voters ?? [],
-        creatorHandle: data.creatorHandle ?? '',
-        expiresAt: data.expiresAt.toMillis()
-      })
-    })
+    const unsubscribe = onSnapshot(
+      q,
+      (snapshot) => {
+        if (snapshot.empty) {
+          setActivePoll(null)
+          return
+        }
+        const d = snapshot.docs[0]
+        const data = d.data()
+        setActivePoll({
+          id: d.id,
+          question: data.question,
+          yesVotes: data.yesVotes ?? 0,
+          noVotes: data.noVotes ?? 0,
+          voters: data.voters ?? [],
+          creatorHandle: data.creatorHandle ?? '',
+          expiresAt: data.expiresAt.toMillis()
+        })
+      },
+      (err) => console.error('Poll stream error:', err)
+    )
 
     return () => unsubscribe()
   }, [])
 
-  // Client-side TTL reaper (every 15s)
+  // Network state — a dead connection in a lecture hall should be visible in
+  // the rail, not discovered when a message silently fails to send.
   useEffect(() => {
-    const interval = setInterval(() => {
-      const now = Date.now()
-      const current = messagesRef.current
-      const alive = current.filter((msg) => msg.expiresAt > now)
-      const expiredCount = current.length - alive.length
-
-      if (expiredCount > 0) {
-        setMessages(alive)
-
-        const sysMsg: SystemMessage = {
-          id: `sys-${Date.now()}`,
-          text: `*** ${expiredCount} signal(s) lost to the void ***`,
-          timestamp: new Date(),
-          type: 'system'
-        }
-        setSystemMessages((prev) => [...prev, sysMsg])
-
-        // Auto-remove system message after 5 seconds
-        setTimeout(() => {
-          setSystemMessages((prev) => prev.filter((m) => m.id !== sysMsg.id))
-        }, 5000)
-      }
-    }, 15000)
-
-    return () => clearInterval(interval)
+    const up = () => setOnline(true)
+    const down = () => setOnline(false)
+    window.addEventListener('online', up)
+    window.addEventListener('offline', down)
+    return () => {
+      window.removeEventListener('online', up)
+      window.removeEventListener('offline', down)
+    }
   }, [])
 
-  // TTL countdown (every 1s)
+  /* ------------------------------------------------------------------- clocks */
+
+  // Slow tick: drains the message life rails and reaps anything expired
   useEffect(() => {
-    const interval = setInterval(() => {
+    const id = setInterval(() => {
+      const stamp = Date.now()
+      setNow(stamp)
+
+      const current = messagesRef.current
+      const alive = current.filter((m) => m.expiresAt > stamp)
+      const lost = current.length - alive.length
+      if (lost > 0) {
+        setMessages(alive)
+        pushNote(
+          lost === 1
+            ? '1 message expired and was deleted'
+            : `${lost} messages expired and were deleted`
+        )
+      }
+    }, FEED_TICK_MS)
+    return () => clearInterval(id)
+  }, [pushNote])
+
+  // Fast tick: only the "next fade" countdown, which needs to move every second
+  useEffect(() => {
+    const id = setInterval(() => {
       const current = messagesRef.current
       if (current.length === 0) {
-        setTtlDisplay('--:--')
+        setCountdownMs(null)
+        return
+      }
+      const oldest = current.reduce((min, m) => Math.min(min, m.expiresAt), Infinity)
+      setCountdownMs(Math.max(0, oldest - Date.now()))
+    }, 1000)
+    return () => clearInterval(id)
+  }, [])
+
+  // Send cooldown countdown
+  useEffect(() => {
+    if (cooldownMs <= 0) return
+    const id = setInterval(() => {
+      const left = COOLDOWN_MS - (Date.now() - lastSendRef.current)
+      setCooldownMs(left > 0 ? left : 0)
+    }, 200)
+    return () => clearInterval(id)
+    // Keyed on whether a cooldown is running, not its value — otherwise the
+    // interval is torn down and rebuilt on every one of its own ticks
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cooldownMs > 0])
+
+  /* ------------------------------------------------------------------ scrolling */
+
+  // Follow the conversation only when you're already at the bottom. Yanking
+  // the viewport while someone is reading back is the most common way a chat
+  // app loses trust, and it used to happen on every inbound message.
+  const onFeedScroll = useCallback(() => {
+    const el = feedRef.current
+    if (!el) return
+    const distance = el.scrollHeight - el.scrollTop - el.clientHeight
+    const following = distance < AT_BOTTOM_PX
+    followingRef.current = following
+    if (following) setUnread(0)
+  }, [])
+
+  const jumpToLatest = useCallback(() => {
+    followingRef.current = true
+    setUnread(0)
+    bottomRef.current?.scrollIntoView({ behavior: 'smooth' })
+  }, [])
+
+  useEffect(() => {
+    const total = messages.length + notes.length
+    const added = total - seenCountRef.current
+    seenCountRef.current = total
+
+    if (followingRef.current) {
+      bottomRef.current?.scrollIntoView({ behavior: 'auto' })
+    } else if (added > 0) {
+      setUnread((n) => n + added)
+    }
+  }, [messages, notes])
+
+  /* ------------------------------------------------------------------- actions */
+
+  const sendMessage = useCallback(
+    async (text: string) => {
+      if (!user) return
+      if (text.length < 1 || text.length > MAX_CHARS) return
+
+      if (Date.now() - lastSendRef.current < COOLDOWN_MS) {
+        setCooldownMs(COOLDOWN_MS - (Date.now() - lastSendRef.current))
         return
       }
 
-      // Find oldest message (lowest expiresAt)
-      let oldest = current[0].expiresAt
-      for (const msg of current) {
-        if (msg.expiresAt < oldest) oldest = msg.expiresAt
-      }
-
-      const remaining = oldest - Date.now()
-      setTtlDisplay(remaining > 0 ? formatTTL(remaining) : '0:00')
-      setNowTick(Date.now())
-    }, 1000)
-
-    return () => clearInterval(interval)
-  }, [])
-
-  const pushLocal = useCallback((text: string, type: 'system' | 'error' = 'system') => {
-    setLocalMessages((prev) => [
-      ...prev,
-      {
-        id: `local-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-        text,
-        timestamp: Date.now(),
-        type
-      }
-    ])
-  }, [])
-
-  const handleSend = useCallback(async (text: string) => {
-    if (!user) return
-
-    const trimmed = text.trim()
-    if (trimmed.length < 1 || trimmed.length > MAX_CHARS) return
-
-    // Rate limit: 2 second cooldown
-    if (Date.now() - lastSendRef.current < 2000) {
-      setRateLimited(true)
-      setTimeout(() => setRateLimited(false), 500)
-      return
-    }
-
-    try {
-      await addDoc(collection(db, 'messages'), {
-        uid: user.uid,
-        handle: user.handle,
-        text: trimmed,
-        timestamp: serverTimestamp(),
-        expiresAt: Timestamp.fromMillis(Date.now() + TTL_MS),
-        type: 'user',
-        reported: false
-      })
       lastSendRef.current = Date.now()
-    } catch (err) {
-      console.error('Failed to send message:', err)
-      pushLocal('*** ERROR: signal lost — message not sent. check connection ***', 'error')
-    }
-  }, [user, pushLocal])
+      setCooldownMs(COOLDOWN_MS)
+      followingRef.current = true
 
-  // Session welcome — tells the user who they are right now and how the
-  // channel works, so the anonymity + freshness pitch is explicit on entry
-  useEffect(() => {
-    if (!user || welcomedRef.current) return
-    welcomedRef.current = true
-    pushLocal(`*** you are ${user.handle} this session — new login, new identity ***`)
-    pushLocal('*** messages self-destruct after 30 minutes — /help for commands ***')
-  }, [user, pushLocal])
-
-  const handleCommand = useCallback(async (cmd: string) => {
-    if (!user) return
-
-    const result = parseCommand(cmd, {
-      uid: user.uid,
-      handle: user.handle,
-      email: user.email
-    })
-
-    // Local-only output (help text, parser validation errors, unknown commands)
-    if (result.type === 'local' || result.type === 'error') {
-      if (Array.isArray(result.payload?.lines)) {
-        result.payload.lines.forEach((line: string) => pushLocal(line, 'system'))
-      } else {
-        pushLocal(result.payload?.text ?? '*** ERROR: command failed ***', 'error')
+      try {
+        await addDoc(collection(db, 'messages'), {
+          uid: user.uid,
+          handle: user.handle,
+          text,
+          timestamp: serverTimestamp(),
+          expiresAt: Timestamp.fromMillis(Date.now() + TTL_MS),
+          type: 'user',
+          reported: false
+        })
+      } catch (err) {
+        console.error('Failed to send message:', err)
+        setOnline(false)
+        toast('Not sent — check your connection, then press ↑ to retry', 'error')
       }
-      return
-    }
+    },
+    [user, toast]
+  )
 
-    // Firestore-backed commands
-    try {
-      switch (result.action) {
-        case 'report':
-          await addDoc(collection(db, 'reports'), {
-            ...result.payload,
-            createdAt: serverTimestamp()
+  const castVote = useCallback(
+    async (choice: 'yes' | 'no') => {
+      if (!user) return
+      const pollsQuery = query(
+        collection(db, 'polls'),
+        where('expiresAt', '>', Timestamp.now()),
+        orderBy('expiresAt', 'desc'),
+        limit(1)
+      )
+      const snap = await getDocs(pollsQuery)
+      if (snap.empty) {
+        toast('No active poll to vote on', 'error')
+        return
+      }
+
+      const pollRef = doc(db, 'polls', snap.docs[0].id)
+      try {
+        await runTransaction(db, async (tx) => {
+          const fresh = await tx.get(pollRef)
+          if (!fresh.exists()) throw new Error('POLL_GONE')
+          const voters: string[] = fresh.data().voters ?? []
+          if (voters.includes(user.uid)) throw new Error('ALREADY_VOTED')
+          tx.update(pollRef, {
+            [choice === 'yes' ? 'yesVotes' : 'noVotes']: increment(1),
+            voters: arrayUnion(user.uid)
           })
-          pushLocal(`*** SIGNAL FLAGGED: @${result.payload.targetHandle} reported for review ***`)
-          break
-
-        case 'poll':
-          await addDoc(collection(db, 'polls'), {
-            question: result.payload.question,
-            creatorUid: result.payload.creatorUid,
-            creatorHandle: result.payload.creatorHandle,
-            yesVotes: 0,
-            noVotes: 0,
-            voters: [],
-            createdAt: serverTimestamp(),
-            expiresAt: Timestamp.fromMillis(Date.now() + 24 * 60 * 60 * 1000)
-          })
-          pushLocal(`*** POLL LAUNCHED: "${result.payload.question}" — /vote yes|no ***`)
-          break
-
-        case 'suggest':
-          await addDoc(collection(db, 'suggestions'), {
-            ...result.payload,
-            createdAt: serverTimestamp()
-          })
-          pushLocal('*** SUGGESTION TRANSMITTED — thanks for the signal ***')
-          break
-
-        case 'vote': {
-          const pollsQuery = query(
-            collection(db, 'polls'),
-            where('expiresAt', '>', Timestamp.now()),
-            orderBy('expiresAt', 'desc'),
-            limit(1)
-          )
-          const pollSnap = await getDocs(pollsQuery)
-          if (pollSnap.empty) {
-            pushLocal('*** ERROR: no active poll to vote on ***', 'error')
-            break
-          }
-
-          const pollRef = doc(db, 'polls', pollSnap.docs[0].id)
-          await runTransaction(db, async (tx) => {
-            const fresh = await tx.get(pollRef)
-            if (!fresh.exists()) throw new Error('POLL_GONE')
-            const voters: string[] = fresh.data().voters ?? []
-            if (voters.includes(result.payload.voterUid)) {
-              throw new Error('ALREADY_VOTED')
-            }
-            tx.update(pollRef, {
-              [result.payload.choice === 'yes' ? 'yesVotes' : 'noVotes']: increment(1),
-              voters: arrayUnion(result.payload.voterUid)
-            })
-          })
-          pushLocal(`*** VOTE CAST: ${result.payload.choice.toUpperCase()} ***`)
-          break
+        })
+        toast(`Vote cast — ${choice.toUpperCase()}`, 'success')
+      } catch (err) {
+        if (err instanceof Error && err.message === 'ALREADY_VOTED') {
+          toast('You already voted on this poll', 'error')
+        } else {
+          console.error('Vote failed:', err)
+          toast('Vote failed to transmit', 'error')
         }
       }
-    } catch (err) {
-      if (err instanceof Error && err.message === 'ALREADY_VOTED') {
-        pushLocal('*** ERROR: you already voted on the active poll ***', 'error')
-      } else {
+    },
+    [user, toast]
+  )
+
+  const runCommand = useCallback(
+    async (cmd: string) => {
+      if (!user) return
+
+      const result = parseCommand(cmd, {
+        uid: user.uid,
+        handle: user.handle,
+        email: user.email
+      })
+
+      // Reference output (help, whoami) belongs in the transcript where it can
+      // be scrolled back to; validation errors are transient, so they toast.
+      if (result.type === 'local' || result.type === 'error') {
+        if (Array.isArray(result.payload?.lines)) {
+          result.payload.lines.forEach((line: string) => pushNote(line))
+        } else {
+          toast(result.payload?.text ?? 'Command failed', 'error')
+        }
+        return
+      }
+
+      try {
+        switch (result.action) {
+          case 'report':
+            await addDoc(collection(db, 'reports'), {
+              ...result.payload,
+              createdAt: serverTimestamp()
+            })
+            toast(`@${result.payload.targetHandle} flagged for review`, 'success')
+            break
+
+          case 'poll':
+            await addDoc(collection(db, 'polls'), {
+              question: result.payload.question,
+              creatorUid: result.payload.creatorUid,
+              creatorHandle: result.payload.creatorHandle,
+              yesVotes: 0,
+              noVotes: 0,
+              voters: [],
+              createdAt: serverTimestamp(),
+              expiresAt: Timestamp.fromMillis(Date.now() + 24 * 60 * 60 * 1000)
+            })
+            toast('Poll is live — tap Yes or No to vote', 'success')
+            break
+
+          case 'suggest':
+            await addDoc(collection(db, 'suggestions'), {
+              ...result.payload,
+              createdAt: serverTimestamp()
+            })
+            toast('Suggestion sent — thanks', 'success')
+            break
+
+          case 'vote':
+            await castVote(result.payload.choice)
+            break
+        }
+      } catch (err) {
         console.error('Command failed:', err)
-        pushLocal('*** ERROR: command failed to transmit ***', 'error')
+        toast('Command failed to transmit', 'error')
+      }
+    },
+    [user, pushNote, toast, castVote]
+  )
+
+  const handleSubmit = useCallback(
+    (text: string) => {
+      if (text.startsWith('/')) runCommand(text)
+      else sendMessage(text)
+    },
+    [runCommand, sendMessage]
+  )
+
+  const handleExit = useCallback(() => {
+    // Clearing both markers guarantees a fresh handle — and a fresh reveal —
+    // on the next login
+    sessionStorage.removeItem(SESSION_KEY)
+    sessionStorage.removeItem(REVEAL_KEY)
+    signOut(auth).catch((err) => console.error('Sign-out failed:', err))
+  }, [])
+
+  /* -------------------------------------------------------------------- render */
+
+  const livePoll = activePoll && activePoll.expiresAt > now ? activePoll : null
+  const hasVoted = livePoll ? livePoll.voters.includes(user?.uid ?? '') : false
+  const people = useMemo(() => new Set(messages.map((m) => m.handle)).size, [messages])
+
+  // One chronological stream of messages and system notes
+  const stream = useMemo<StreamItem[]>(() => {
+    const items: StreamItem[] = [
+      ...messages.map<StreamItem>((m) => ({
+        kind: 'msg',
+        key: m.id,
+        at: m.timestamp.getTime(),
+        // Ownership is by uid, never by handle — the handle pool is small
+        // enough that two people in one session can share one
+        msg: { ...m, own: m.uid === user?.uid },
+        grouped: false
+      })),
+      ...notes.map<StreamItem>((n) => ({
+        kind: 'note',
+        key: n.id,
+        at: n.timestamp,
+        note: n
+      }))
+    ].sort((a, b) => a.at - b.at)
+
+    // Consecutive messages from one handle share a header
+    let prevHandle: string | null = null
+    for (const item of items) {
+      if (item.kind === 'msg') {
+        item.grouped = item.msg.handle === prevHandle
+        prevHandle = item.msg.handle
+      } else {
+        prevHandle = null
       }
     }
-  }, [user, pushLocal])
-
-  const submitInput = () => {
-    const trimmed = input.trim()
-    if (!trimmed) return
-
-    if (trimmed.startsWith('/')) {
-      handleCommand(trimmed)
-    } else {
-      handleSend(trimmed)
-    }
-    setInput('')
-  }
-
-  const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key !== 'Enter') return
-    e.preventDefault()
-    submitInput()
-  }
-
-  const handleExit = () => {
-    // Clearing the session marker guarantees a fresh handle on the next login
-    sessionStorage.removeItem(SESSION_KEY)
-    signOut(auth).catch((err) => console.error('Sign-out failed:', err))
-  }
-
-  const remaining = MAX_CHARS - input.length
-  const signalCount = messages.length
-  // Distinct handles among live messages — cheap presence signal, zero extra reads
-  const liveUsers = new Set(messages.map((m) => m.handle)).size
-
-  // Hide polls that expired since the snapshot query was last bound
-  const livePoll = activePoll && activePoll.expiresAt > Date.now() ? activePoll : null
-  const pollTotalVotes = livePoll ? livePoll.yesVotes + livePoll.noVotes : 0
-  const pollHasVoted = livePoll ? livePoll.voters.includes(user?.uid ?? '') : false
-
-  // Merge Firestore messages, TTL system notices, and local command output for rendering
-  const feedItems = [
-    ...messages.map((m) => ({
-      id: m.id,
-      kind: m.type === 'system' ? ('system' as const) : ('user' as const),
-      timestamp: m.timestamp,
-      handle: m.handle,
-      text: m.text,
-      sortKey: m.timestamp.getTime(),
-      uid: m.uid,
-      expiresAt: m.expiresAt
-    })),
-    ...systemMessages.map((m) => ({
-      id: m.id,
-      kind: 'system' as const,
-      timestamp: m.timestamp,
-      handle: '',
-      text: m.text,
-      sortKey: m.timestamp.getTime(),
-      uid: '',
-      expiresAt: 0
-    })),
-    ...localMessages.map((m) => ({
-      id: m.id,
-      kind: m.type === 'error' ? ('error' as const) : ('system' as const),
-      timestamp: new Date(m.timestamp),
-      handle: '',
-      text: m.text,
-      sortKey: m.timestamp,
-      uid: '',
-      expiresAt: 0
-    }))
-  ].sort((a, b) => a.sortKey - b.sortKey)
+    return items
+  }, [messages, notes, user?.uid])
 
   return (
-    <div className="terminal-container">
-      {/* Header */}
-      <div className="terminal-header">
-        <span>UPNG CHATSPACE | LIVE ANONYMOUS CHANNEL</span>
-        <span>
-          {user?.handle}{' '}
-          <button
-            onClick={handleExit}
-            className="terminal-exit"
-            aria-label="Sign out"
-          >
-            [EXIT]
-          </button>
-        </span>
-      </div>
+    <>
+      <div className="ambient" aria-hidden="true" />
 
-      {/* Message Feed */}
-      <div className="terminal-feed">
-        <div className="terminal-feed-inner">
-          {messages.length === 0 && (
-            <div style={{ marginBottom: '0.25rem', color: 'var(--system)' }}>
-              *** channel is quiet — be the first signal. nobody knows it&apos;s you ***
-            </div>
-          )}
-          {feedItems.map((msg) => (
-            <div key={msg.id} style={{ marginBottom: '0.25rem' }}>
-              {msg.kind === 'user' ? (
-                <span
-                  className={
-                    msg.expiresAt > 0 && msg.expiresAt - nowTick < FADE_WINDOW_MS
-                      ? 'msg-fading'
-                      : undefined
-                  }
-                  style={{ color: 'var(--text)' }}
-                >
-                  [{formatTime(msg.timestamp)}]{' '}
-                  <span style={{ color: msg.uid === user?.uid ? 'var(--self)' : 'var(--text)' }}>
-                    {msg.handle}
-                  </span>
-                  {' '}&gt; {msg.text}
-                </span>
-              ) : (
-                <span style={{ color: msg.kind === 'error' ? 'var(--warn)' : 'var(--system)' }}>
-                  [{formatTime(msg.timestamp)}] {msg.text}
-                </span>
-              )}
-            </div>
-          ))}
-          <div ref={feedEndRef} />
-        </div>
-      </div>
-
-      {/* Live Poll */}
-      {livePoll && (
-        <div className="terminal-poll">
-          <div className="terminal-poll-q">
-            [POLL] {livePoll.question}{' '}
-            <span style={{ color: 'var(--text)' }}>— {livePoll.creatorHandle}</span>
-          </div>
-          <div className="terminal-poll-bar">
-            <span style={{ color: 'var(--text)' }}>YES {livePoll.yesVotes}</span>{' '}
-            {buildVoteBar(livePoll.yesVotes, livePoll.noVotes)}{' '}
-            <span style={{ color: 'var(--warn)' }}>{livePoll.noVotes} NO</span>{' '}
-            | {pollTotalVotes} vote{pollTotalVotes === 1 ? '' : 's'}{' '}
-            | {pollHasVoted ? 'YOU VOTED' : '/vote yes|no'}
-          </div>
-        </div>
+      {showReveal && user && (
+        <IdentityReveal
+          handle={user.handle}
+          onDone={() => {
+            sessionStorage.setItem(REVEAL_KEY, '1')
+            setShowReveal(false)
+          }}
+        />
       )}
 
-      {/* Pulse Bar */}
-      <div className="terminal-pulse">
-        [LIVE] {buildPulseBar(signalCount)} {signalCount} signals | {liveUsers} chatting now | NEXT FADE: {ttlDisplay}
-      </div>
+      <div className="shell">
+        <header className="topbar">
+          <span className="livedot" data-state={online ? 'on' : 'off'} aria-hidden="true" />
+          <div className="wordmark">
+            <b>Chatspace</b>
+            <span>UPNG · anonymous · 30 min</span>
+          </div>
 
-      {/* Input Bar */}
-      <div className={`terminal-input${rateLimited ? ' terminal-input--flash' : ''}`}>
-        <span>{user?.handle} &gt;&nbsp;</span>
-        <input
-          type="text"
-          value={input}
-          onChange={(e) => {
-            if (e.target.value.length <= MAX_CHARS) {
-              setInput(e.target.value)
-            }
-          }}
-          onKeyDown={handleKeyDown}
-          placeholder="Say something... it's gone in 30 min"
-          maxLength={MAX_CHARS}
-          autoFocus
-          aria-label="Message input"
+          <div className="topbar-right">
+            {user && (
+              <span className="idchip" title="Your identity for this session">
+                <Sigil handle={user.handle} />
+                <b>{user.handle}</b>
+              </span>
+            )}
+            <button className="btn btn--ghost btn--danger" onClick={handleExit}>
+              Exit
+            </button>
+          </div>
+        </header>
+
+        <div style={{ position: 'relative', display: 'flex', flex: 1, minHeight: 0 }}>
+          <div className="feed" ref={feedRef} onScroll={onFeedScroll}>
+            <div className="feed-inner">
+              {stream.length === 0 ? (
+                <div className="empty">
+                  <div className="empty-glyph" aria-hidden="true">
+                    ◈
+                  </div>
+                  <h2>The channel is quiet</h2>
+                  <p>
+                    Be the first signal. Nobody knows it&apos;s you, and in
+                    thirty minutes there&apos;s no trace it happened.
+                  </p>
+                </div>
+              ) : (
+                stream.map((item) =>
+                  item.kind === 'msg' ? (
+                    <MessageRow
+                      key={item.key}
+                      msg={item.msg}
+                      now={now}
+                      ttlMs={TTL_MS}
+                      grouped={item.grouped}
+                    />
+                  ) : (
+                    <div key={item.key} className="sysline" data-kind={item.note.kind}>
+                      <i aria-hidden="true">::</i>
+                      <pre>{item.note.text}</pre>
+                    </div>
+                  )
+                )
+              )}
+              <div ref={bottomRef} />
+            </div>
+          </div>
+
+          {unread > 0 && (
+            <button className="btn jump" onClick={jumpToLatest}>
+              ↓ {unread} new
+            </button>
+          )}
+        </div>
+
+        {livePoll && <PollCard poll={livePoll} hasVoted={hasVoted} onVote={castVote} />}
+
+        <StatusRail
+          signals={messages.length}
+          people={people}
+          nextFadeMs={countdownMs}
+          online={online}
         />
-        <span style={{ color: remaining < 10 ? 'var(--warn)' : 'var(--text)' }}>
-          {remaining}/{MAX_CHARS}
-        </span>
-        <button
-          className="terminal-send"
-          onClick={submitInput}
-          disabled={input.trim().length === 0}
-          aria-label="Send message"
-        >
-          [SEND]
-        </button>
+
+        <Composer maxChars={MAX_CHARS} cooldownMs={cooldownMs} onSubmit={handleSubmit} />
       </div>
-    </div>
+    </>
   )
 }

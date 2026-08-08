@@ -1,22 +1,18 @@
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
 import { UserProvider, useUser } from './context/UserContext'
+import { ToastProvider } from './components/Toasts'
 import Login from './pages/Login'
 import Terminal from './pages/Terminal'
 
 function LoadingScreen() {
   return (
-    <div style={{
-      height: '100%',
-      display: 'flex',
-      flexDirection: 'column',
-      alignItems: 'center',
-      justifyContent: 'center',
-      gap: '1rem',
-      backgroundColor: 'var(--bg)'
-    }}>
-      <p style={{ color: 'var(--text)' }}>CONNECTING...</p>
-      <span className="cursor" />
-    </div>
+    <>
+      <div className="ambient" aria-hidden="true" />
+      <div className="boot">
+        <div className="boot-ring" aria-hidden="true" />
+        <p>Establishing channel</p>
+      </div>
+    </>
   )
 }
 
@@ -48,7 +44,9 @@ function AppRoutes() {
 export default function App() {
   return (
     <UserProvider>
-      <AppRoutes />
+      <ToastProvider>
+        <AppRoutes />
+      </ToastProvider>
     </UserProvider>
   )
 }
