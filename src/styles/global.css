@@ -1,10 +1,105 @@
+/* ==========================================================================
+   UPNG CHATSPACE — "SIGNAL FADE" DESIGN SYSTEM
+   --------------------------------------------------------------------------
+   The essence is unchanged: a terminal. Anonymous, monospace, phosphor-lit,
+   built around the fact that everything here disappears.
+
+   What changed is the craft. Instead of raw #00FF41 on #000, the interface is
+   a layered dark surface lit by a single phosphor light source, with a type
+   scale, a motion language, and one idea running through every component:
+   *decay is visible*. Messages dim, rails drain, counters fall. You can see
+   time running out, which is the whole point of the product.
+   ========================================================================== */
+
+/* --------------------------------------------------------------------------
+   1. TOKENS
+   -------------------------------------------------------------------------- */
+
 :root {
-  --bg: #000000;
-  --text: #00FF41;
-  --system: #00BFFF;
-  --warn: #FF4444;
-  --self: #FFFFFF;
+  /* --- Surfaces: a cool near-black, lifted in 4 steps ------------------- */
+  --void: #04070a;
+  --surface-1: #0b1117;
+  --surface-2: #111a22;
+  --surface-3: #17232d;
+
+  /* Hairlines. Never pure white — always the surface's own light, diluted. */
+  --line-faint: rgba(126, 231, 183, 0.07);
+  --line: rgba(126, 231, 183, 0.14);
+  --line-strong: rgba(126, 231, 183, 0.28);
+
+  /* --- Light sources ---------------------------------------------------- */
+  /* Phosphor: the product's voice. Live signal, own identity, primary action. */
+  --phosphor: #3df5a5;
+  --phosphor-dim: #22a874;
+  --phosphor-deep: #0d4d38;
+  --phosphor-glow: rgba(61, 245, 165, 0.5);
+
+  /* Plasma: the system's voice. Notices, metadata, the machine talking. */
+  --plasma: #74a9ff;
+
+  /* Ember: warnings, expiry, destructive. Used sparingly enough to mean it. */
+  --ember: #ff5f74;
+  --ember-dim: #a83d4d;
+
+  /* Solar: polls and civic moments — the one warm note in the palette. */
+  --solar: #ffc46b;
+
+  /* --- Type ------------------------------------------------------------- */
+  --ink: #dbe9e3;
+  --ink-soft: #9db0aa;
+  --ink-mute: #62766f;
+  --ink-ghost: #3d4d48;
+
+  --font-mono: ui-monospace, 'SF Mono', 'JetBrains Mono', 'Fira Code',
+    'Cascadia Code', 'Roboto Mono', Menlo, Consolas, monospace;
+
+  /* Type scale — 1.25 ratio, clamped so it holds on a 320px campus phone
+     and on a lecture-hall projector without a media query in sight. */
+  --t-micro: clamp(0.625rem, 0.6rem + 0.12vw, 0.6875rem);
+  --t-small: clamp(0.6875rem, 0.66rem + 0.16vw, 0.78125rem);
+  --t-body: clamp(0.8125rem, 0.78rem + 0.2vw, 0.9375rem);
+  --t-lead: clamp(0.9375rem, 0.9rem + 0.28vw, 1.0625rem);
+  --t-title: clamp(1.375rem, 1.15rem + 1.1vw, 2.125rem);
+  --t-hero: clamp(1.75rem, 1.4rem + 1.6vw, 2.75rem);
+
+  --track-wide: 0.18em;
+  --track-mid: 0.08em;
+
+  /* --- Space: 4px base ---------------------------------------------- */
+  --s1: 0.25rem;
+  --s2: 0.5rem;
+  --s3: 0.75rem;
+  --s4: 1rem;
+  --s5: 1.5rem;
+  --s6: 2rem;
+  --s7: 3rem;
+
+  /* --- Form ------------------------------------------------------------- */
+  --r-sm: 4px;
+  --r-md: 8px;
+  --r-lg: 14px;
+  --r-pill: 999px;
+
+  /* --- Motion ----------------------------------------------------------- */
+  /* Two curves only. `out` for things arriving, `spring` for things you touch. */
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-spring: cubic-bezier(0.34, 1.4, 0.64, 1);
+  --d-fast: 120ms;
+  --d-mid: 260ms;
+  --d-slow: 520ms;
+
+  /* --- Elevation: glow, not drop shadow. Light sources don't cast down. -- */
+  --lift-1: 0 1px 0 rgba(255, 255, 255, 0.04) inset,
+    0 8px 24px -12px rgba(0, 0, 0, 0.9);
+  --lift-2: 0 1px 0 rgba(255, 255, 255, 0.05) inset,
+    0 20px 50px -20px rgba(0, 0, 0, 0.95);
+
+  color-scheme: dark;
 }
+
+/* --------------------------------------------------------------------------
+   2. RESET & BASE
+   -------------------------------------------------------------------------- */
 
 *,
 *::before,
@@ -21,202 +116,1447 @@ body,
   width: 100%;
 }
 
+html {
+  -webkit-text-size-adjust: 100%;
+}
+
 body {
-  background-color: var(--bg);
-  color: var(--text);
-  font-family: 'Courier New', Courier, monospace;
+  background: var(--void);
+  color: var(--ink);
+  font-family: var(--font-mono);
+  font-size: var(--t-body);
+  line-height: 1.6;
   overflow: hidden;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+  /* Stops the rubber-band bounce revealing white behind the app on iOS */
+  overscroll-behavior: none;
 }
 
-@keyframes blink {
-  0%, 100% { opacity: 1; }
-  50%       { opacity: 0; }
+button,
+input {
+  font: inherit;
+  color: inherit;
 }
 
-.cursor {
-  display: inline-block;
-  width: 0.6em;
-  height: 1em;
-  background-color: var(--text);
-  animation: blink 1s step-start infinite;
-  vertical-align: text-bottom;
+:focus-visible {
+  outline: 2px solid var(--phosphor);
+  outline-offset: 2px;
+  border-radius: var(--r-sm);
 }
 
-/* Terminal layout */
-.terminal-container {
+::selection {
+  background: var(--phosphor);
+  color: var(--void);
+}
+
+/* Scrollbars: present enough to grab, quiet enough to forget */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--phosphor-deep) transparent;
+}
+
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--phosphor-deep);
+  border-radius: var(--r-pill);
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--phosphor-dim);
+  background-clip: content-box;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* --------------------------------------------------------------------------
+   3. AMBIENT LAYER
+   Two fixed, non-interactive layers behind everything: a phosphor bloom that
+   makes the screen feel lit rather than painted, and a fine grain that stops
+   the large dark fields from banding on cheap panels.
+   -------------------------------------------------------------------------- */
+
+.ambient {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.ambient::before {
+  content: '';
+  position: absolute;
+  inset: -20%;
+  background:
+    radial-gradient(60% 45% at 50% 0%, rgba(61, 245, 165, 0.1), transparent 70%),
+    radial-gradient(50% 40% at 88% 100%, rgba(116, 169, 255, 0.07), transparent 72%),
+    radial-gradient(45% 38% at 6% 78%, rgba(61, 245, 165, 0.05), transparent 70%);
+  animation: drift 26s var(--ease-out) infinite alternate;
+}
+
+.ambient::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  opacity: 0.035;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='3'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+@keyframes drift {
+  from {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  to {
+    transform: translate3d(0, -3%, 0) scale(1.08);
+  }
+}
+
+/* --------------------------------------------------------------------------
+   4. SHELL
+   -------------------------------------------------------------------------- */
+
+.shell {
+  position: relative;
+  z-index: 1;
   display: flex;
   flex-direction: column;
   height: 100dvh;
-  font-size: 0.85rem;
+  max-width: 940px;
+  margin: 0 auto;
+  /* Side hairlines read as the walls of the channel on wide screens */
+  border-inline: 1px solid var(--line-faint);
 }
 
-.terminal-header {
+@media (max-width: 940px) {
+  .shell {
+    border-inline: none;
+  }
+}
+
+/* --- Top bar ----------------------------------------------------------- */
+
+.topbar {
   display: flex;
-  justify-content: space-between;
   align-items: center;
-  padding: 0.5rem 1rem;
-  height: 40px;
-  border-bottom: 1px solid #00FF41;
-  overflow: hidden;
-  white-space: nowrap;
+  gap: var(--s3);
+  padding: var(--s3) var(--s4);
+  padding-top: max(var(--s3), env(safe-area-inset-top, 0px));
+  border-bottom: 1px solid var(--line);
+  background: linear-gradient(180deg, rgba(11, 17, 23, 0.92), rgba(7, 11, 16, 0.72));
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
   flex-shrink: 0;
 }
 
-.terminal-feed {
-  flex: 1;
-  overflow-y: auto;
+.wordmark {
   display: flex;
-  flex-direction: column;
-  justify-content: flex-end;
-  padding: 0.5rem 1rem;
+  align-items: baseline;
+  gap: var(--s2);
+  min-width: 0;
 }
 
-.terminal-feed-inner {
-  display: flex;
-  flex-direction: column;
+.wordmark b {
+  font-size: var(--t-small);
+  font-weight: 700;
+  letter-spacing: var(--track-wide);
+  color: var(--ink);
+  text-transform: uppercase;
 }
 
-.terminal-feed::-webkit-scrollbar {
-  width: 6px;
-}
-
-.terminal-feed::-webkit-scrollbar-track {
-  background: var(--bg);
-}
-
-.terminal-feed::-webkit-scrollbar-thumb {
-  background: #00FF41;
-  border-radius: 3px;
-}
-
-.terminal-poll {
-  padding: 0.4rem 1rem;
-  border-top: 1px solid #00FF41;
-  flex-shrink: 0;
+.wordmark span {
+  font-size: var(--t-micro);
+  letter-spacing: var(--track-mid);
+  color: var(--ink-mute);
+  text-transform: uppercase;
   white-space: nowrap;
-  overflow: hidden;
-  color: var(--system);
-}
-
-.terminal-poll-q {
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-.terminal-poll-bar {
-  margin-top: 0.2rem;
-  letter-spacing: 1px;
+@media (max-width: 560px) {
+  .wordmark span {
+    display: none;
+  }
 }
 
-.terminal-pulse {
-  padding: 0.4rem 1rem;
-  height: 32px;
-  border-top: 1px solid #00FF41;
-  border-bottom: 1px solid #00FF41;
+.topbar-right {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+}
+
+/* Live dot — the app's heartbeat. Present on every screen that is connected. */
+.livedot {
+  position: relative;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--phosphor);
+  flex-shrink: 0;
+  box-shadow: 0 0 10px var(--phosphor-glow);
+}
+
+.livedot::after {
+  content: '';
+  position: absolute;
+  inset: -3px;
+  border-radius: 50%;
+  border: 1px solid var(--phosphor);
+  animation: ping 2.4s var(--ease-out) infinite;
+}
+
+.livedot[data-state='off'] {
+  background: var(--ember);
+  box-shadow: 0 0 10px rgba(255, 95, 116, 0.5);
+}
+
+.livedot[data-state='off']::after {
+  display: none;
+}
+
+@keyframes ping {
+  0% {
+    transform: scale(0.85);
+    opacity: 0.9;
+  }
+  75%,
+  100% {
+    transform: scale(2.4);
+    opacity: 0;
+  }
+}
+
+/* --------------------------------------------------------------------------
+   5. BUTTONS
+   -------------------------------------------------------------------------- */
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--s2);
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+  color: var(--ink-soft);
+  border-radius: var(--r-pill);
+  padding: 0.4rem 0.85rem;
+  font-size: var(--t-micro);
+  letter-spacing: var(--track-mid);
+  text-transform: uppercase;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background var(--d-fast) var(--ease-out),
+    color var(--d-fast) var(--ease-out), border-color var(--d-fast) var(--ease-out),
+    transform var(--d-fast) var(--ease-spring);
+}
+
+.btn:hover:not(:disabled) {
+  background: var(--surface-3);
+  color: var(--ink);
+  border-color: var(--line-strong);
+}
+
+.btn:active:not(:disabled) {
+  transform: scale(0.96);
+}
+
+.btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.btn--ghost {
+  background: transparent;
+  border-color: transparent;
+}
+
+.btn--ghost:hover:not(:disabled) {
+  background: var(--surface-2);
+  border-color: var(--line);
+}
+
+.btn--danger:hover:not(:disabled) {
+  color: var(--ember);
+  border-color: var(--ember-dim);
+  background: rgba(255, 95, 116, 0.08);
+}
+
+/* Primary — the phosphor is the call to action. Only one per screen. */
+.btn--primary {
+  background: var(--phosphor);
+  border-color: var(--phosphor);
+  color: var(--void);
+  font-weight: 700;
+  box-shadow: 0 0 0 0 var(--phosphor-glow);
+}
+
+.btn--primary:hover:not(:disabled) {
+  background: #5cffb8;
+  border-color: #5cffb8;
+  color: var(--void);
+  box-shadow: 0 0 28px -6px var(--phosphor-glow);
+}
+
+.btn--lg {
+  padding: 0.85rem 1.4rem;
+  font-size: var(--t-small);
+  border-radius: var(--r-md);
+  width: 100%;
+}
+
+/* --------------------------------------------------------------------------
+   6. IDENTITY
+   A handle is the only thing anyone knows about you, so it gets real design:
+   a deterministic hue and a sigil derived from the handle string. Same handle,
+   same colour, every screen — scannable without ever being identifying.
+   -------------------------------------------------------------------------- */
+
+.idchip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2);
+  padding: 0.22rem 0.55rem 0.22rem 0.28rem;
+  border: 1px solid var(--line);
+  border-radius: var(--r-pill);
+  background: var(--surface-1);
+  font-size: var(--t-micro);
+  letter-spacing: 0.02em;
+  color: var(--ink-soft);
+  max-width: 46vw;
+  overflow: hidden;
+}
+
+.idchip b {
+  font-weight: 500;
   white-space: nowrap;
   overflow: hidden;
-  flex-shrink: 0;
-  display: flex;
-  align-items: center;
+  text-overflow: ellipsis;
 }
 
-.terminal-input {
-  display: flex;
-  align-items: center;
-  padding: 0.5rem 1rem;
-  height: 40px;
+.sigil {
+  display: grid;
+  place-items: center;
+  width: 1.35em;
+  height: 1.35em;
+  border-radius: var(--r-sm);
+  font-size: 0.82em;
+  line-height: 1;
   flex-shrink: 0;
+  /* --hue is set inline per handle */
+  color: hsl(var(--hue) 85% 72%);
+  background: hsl(var(--hue) 70% 60% / 0.14);
+  box-shadow: inset 0 0 0 1px hsl(var(--hue) 70% 60% / 0.3);
 }
 
-.terminal-input input {
+.sigil--lg {
+  width: 2.4em;
+  height: 2.4em;
+  font-size: 1.05em;
+  border-radius: var(--r-md);
+}
+
+/* --------------------------------------------------------------------------
+   7. FEED
+   -------------------------------------------------------------------------- */
+
+.feed {
   flex: 1;
-  background: transparent;
-  border: none;
-  outline: none;
-  color: var(--text);
-  font-family: 'Courier New', Courier, monospace;
-  font-size: 1rem; /* 16px minimum stops iOS Safari auto-zooming the input */
-  caret-color: var(--text);
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  padding: var(--s4) var(--s4) var(--s2);
+  scroll-behavior: smooth;
+  /* Messages fade into the top bar rather than colliding with it */
+  mask-image: linear-gradient(180deg, transparent 0, #000 28px);
+  -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 28px);
 }
 
-.terminal-input input::placeholder {
-  color: #00663a;
+.feed-inner {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  min-height: 100%;
+  gap: 1px;
 }
 
-/* Inset shadow instead of a border so the flash never shifts the layout */
-.terminal-input--flash {
-  box-shadow: inset 0 0 0 1px var(--warn);
+/* --- Message row ------------------------------------------------------- */
+
+.msg {
+  display: grid;
+  grid-template-columns: 3px minmax(0, 1fr);
+  gap: var(--s3);
+  padding: var(--s2) var(--s2) var(--s2) 0;
+  border-radius: var(--r-md);
+  transition: background var(--d-fast) var(--ease-out),
+    opacity var(--d-slow) linear, filter var(--d-slow) linear;
+  animation: msg-in var(--d-mid) var(--ease-out) both;
 }
 
-.terminal-send {
-  background: transparent;
-  border: 1px solid var(--text);
-  color: var(--text);
-  font-family: inherit;
-  font-size: 0.85rem;
-  padding: 0.2rem 0.5rem;
-  margin-left: 0.5rem;
-  cursor: pointer;
+@keyframes msg-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.msg:hover {
+  background: rgba(255, 255, 255, 0.018);
+}
+
+.msg:hover .msg-time {
+  opacity: 1;
+}
+
+/* The life rail. Height tracks remaining TTL — a message visibly drains as
+   it approaches deletion. This is the single clearest expression of the
+   product's promise, and it costs one inline style per row. */
+.msg-rail {
+  position: relative;
+  border-radius: var(--r-pill);
+  background: rgba(255, 255, 255, 0.05);
+  overflow: hidden;
+}
+
+.msg-rail::after {
+  content: '';
+  position: absolute;
+  inset-inline: 0;
+  bottom: 0;
+  height: var(--life, 100%);
+  border-radius: inherit;
+  background: hsl(var(--hue) 80% 62%);
+  /* Matches the feed's 10s tick, so the drain looks continuous while the
+     React tree only re-renders six times a minute. */
+  transition: height 10s linear;
+}
+
+.msg[data-own='true'] .msg-rail::after {
+  background: var(--phosphor);
+  box-shadow: 0 0 8px var(--phosphor-glow);
+}
+
+.msg-head {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  margin-bottom: 1px;
+  min-width: 0;
+}
+
+.msg-handle {
+  font-size: var(--t-small);
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  color: hsl(var(--hue) 80% 74%);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.msg[data-own='true'] .msg-handle {
+  color: var(--phosphor);
+}
+
+.msg-you {
+  font-size: var(--t-micro);
+  letter-spacing: var(--track-mid);
+  text-transform: uppercase;
+  color: var(--void);
+  background: var(--phosphor);
+  border-radius: var(--r-sm);
+  padding: 0 0.3rem;
   flex-shrink: 0;
 }
 
-.terminal-send:active:not(:disabled) {
-  background: var(--text);
-  color: var(--bg);
+.msg-time {
+  margin-left: auto;
+  font-size: var(--t-micro);
+  color: var(--ink-ghost);
+  font-variant-numeric: tabular-nums;
+  opacity: 0;
+  transition: opacity var(--d-fast) var(--ease-out);
+  flex-shrink: 0;
 }
 
-.terminal-send:disabled {
-  opacity: 0.35;
-  cursor: not-allowed;
+@media (hover: none) {
+  .msg-time {
+    opacity: 1;
+  }
 }
 
-.terminal-exit {
+.msg-text {
+  font-size: var(--t-body);
+  color: var(--ink);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+/* Final minutes: the row desaturates and softens. Nothing jumps — it just
+   quietly stops demanding attention before it goes. */
+.msg[data-phase='fading'] {
+  opacity: 0.62;
+  filter: saturate(0.5);
+}
+
+.msg[data-phase='dying'] {
+  opacity: 0.34;
+  filter: saturate(0.2) blur(0.35px);
+}
+
+/* --- System / error lines ---------------------------------------------- */
+
+.sysline {
+  display: flex;
+  align-items: baseline;
+  gap: var(--s2);
+  padding: var(--s1) var(--s2) var(--s1) 0;
+  font-size: var(--t-small);
+  color: var(--plasma);
+  animation: msg-in var(--d-mid) var(--ease-out) both;
+}
+
+.sysline[data-kind='error'] {
+  color: var(--ember);
+}
+
+.sysline i {
+  font-style: normal;
+  color: var(--ink-ghost);
+  flex-shrink: 0;
+  font-size: var(--t-micro);
+  font-variant-numeric: tabular-nums;
+}
+
+.sysline pre {
+  font: inherit;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  margin: 0;
+}
+
+/* --- Day / empty states ------------------------------------------------ */
+
+.empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--s3);
+  text-align: center;
+  padding: var(--s7) var(--s4);
+  margin: auto 0;
+}
+
+.empty-glyph {
+  width: 56px;
+  height: 56px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  border: 1px solid var(--line);
+  color: var(--phosphor);
+  font-size: 1.4rem;
+  animation: breathe 4s var(--ease-out) infinite;
+}
+
+@keyframes breathe {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgba(61, 245, 165, 0.22);
+  }
+  50% {
+    box-shadow: 0 0 0 14px rgba(61, 245, 165, 0);
+  }
+}
+
+.empty h2 {
+  font-size: var(--t-lead);
+  font-weight: 600;
+  color: var(--ink);
+  letter-spacing: var(--track-mid);
+}
+
+.empty p {
+  font-size: var(--t-small);
+  color: var(--ink-mute);
+  max-width: 34ch;
+  line-height: 1.7;
+}
+
+/* --- Jump-to-latest ---------------------------------------------------- */
+/* Auto-scroll is hostile when you're reading back. We only follow the feed
+   when you're already at the bottom; otherwise this appears with a count. */
+
+.jump {
+  position: absolute;
+  left: 50%;
+  bottom: var(--s3);
+  transform: translateX(-50%);
+  z-index: 4;
+  background: var(--surface-3);
+  border-color: var(--line-strong);
+  color: var(--ink);
+  box-shadow: var(--lift-1);
+  animation: msg-in var(--d-mid) var(--ease-spring) both;
+}
+
+/* --------------------------------------------------------------------------
+   8. POLL
+   -------------------------------------------------------------------------- */
+
+.poll {
+  margin: var(--s2) var(--s4) 0;
+  border: 1px solid rgba(255, 196, 107, 0.22);
+  border-radius: var(--r-lg);
+  background: linear-gradient(180deg, rgba(255, 196, 107, 0.07), rgba(255, 196, 107, 0.02));
+  padding: var(--s3);
+  flex-shrink: 0;
+  animation: msg-in var(--d-mid) var(--ease-out) both;
+}
+
+.poll-top {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  margin-bottom: var(--s1);
+}
+
+.poll-tag {
+  font-size: var(--t-micro);
+  letter-spacing: var(--track-wide);
+  text-transform: uppercase;
+  color: var(--solar);
+  font-weight: 700;
+}
+
+.poll-meta {
+  margin-left: auto;
+  font-size: var(--t-micro);
+  color: var(--ink-mute);
+  font-variant-numeric: tabular-nums;
+}
+
+.poll-q {
+  font-size: var(--t-body);
+  color: var(--ink);
+  margin-bottom: var(--s3);
+  overflow-wrap: anywhere;
+}
+
+/* Result bar — a single track split by the yes/no ratio. One shape carries
+   both numbers, so the outcome reads in a glance with no legend. */
+.poll-bar {
+  display: flex;
+  height: 8px;
+  border-radius: var(--r-pill);
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.06);
+  margin-bottom: var(--s2);
+}
+
+.poll-bar span {
+  display: block;
+  transition: width var(--d-slow) var(--ease-out);
+}
+
+.poll-bar .yes {
+  background: var(--phosphor);
+}
+
+.poll-bar .no {
+  background: var(--ember);
+}
+
+.poll-actions {
+  display: flex;
+  gap: var(--s2);
+  align-items: center;
+}
+
+.poll-vote {
+  flex: 1;
+  justify-content: center;
+  padding: 0.55rem;
+  font-weight: 700;
+  font-size: var(--t-small);
+}
+
+/* Tint the two choices from rest, so the card reads as a question with
+   answers rather than a pair of identical grey buttons */
+.poll-vote[data-side='yes'] {
+  color: var(--phosphor);
+  border-color: rgba(61, 245, 165, 0.3);
+  background: rgba(61, 245, 165, 0.06);
+}
+
+.poll-vote[data-side='no'] {
+  color: var(--ember);
+  border-color: rgba(255, 95, 116, 0.3);
+  background: rgba(255, 95, 116, 0.05);
+}
+
+.poll-vote[data-side='yes']:hover:not(:disabled) {
+  color: var(--phosphor);
+  border-color: var(--phosphor-dim);
+  background: rgba(61, 245, 165, 0.1);
+}
+
+.poll-vote[data-side='no']:hover:not(:disabled) {
+  color: var(--ember);
+  border-color: var(--ember-dim);
+  background: rgba(255, 95, 116, 0.1);
+}
+
+.poll-vote[data-picked='true'] {
+  border-color: var(--line-strong);
+  color: var(--ink);
+  background: var(--surface-3);
+}
+
+.poll-tally {
+  display: flex;
+  justify-content: space-between;
+  font-size: var(--t-micro);
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-mute);
+  margin-bottom: var(--s2);
+}
+
+.poll-tally b {
+  font-weight: 700;
+}
+
+.poll-tally .yes b {
+  color: var(--phosphor);
+}
+
+.poll-tally .no b {
+  color: var(--ember);
+}
+
+/* --------------------------------------------------------------------------
+   9. STATUS RAIL
+   -------------------------------------------------------------------------- */
+
+.rail {
+  display: flex;
+  align-items: center;
+  gap: var(--s4);
+  padding: var(--s2) var(--s4);
+  border-top: 1px solid var(--line-faint);
+  font-size: var(--t-micro);
+  letter-spacing: var(--track-mid);
+  text-transform: uppercase;
+  color: var(--ink-mute);
+  flex-shrink: 0;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.rail-stat {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  min-width: 0;
+}
+
+.rail-stat b {
+  color: var(--ink-soft);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.rail-stat[data-urgent='true'] b {
+  color: var(--ember);
+}
+
+/* Equalizer — activity as motion instead of a number. Bar heights come from
+   live signal volume, so a busy channel visibly moves. */
+.eq {
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 12px;
+  width: 34px;
+}
+
+.eq i {
+  flex: 1;
+  background: var(--phosphor);
+  border-radius: 1px;
+  min-height: 2px;
+  opacity: 0.85;
+  transition: height var(--d-slow) var(--ease-out);
+  animation: eq-pulse 1.6s var(--ease-out) infinite alternate;
+}
+
+.eq i:nth-child(2) {
+  animation-delay: 0.2s;
+}
+.eq i:nth-child(3) {
+  animation-delay: 0.4s;
+}
+.eq i:nth-child(4) {
+  animation-delay: 0.1s;
+}
+.eq i:nth-child(5) {
+  animation-delay: 0.3s;
+}
+
+@keyframes eq-pulse {
+  from {
+    opacity: 0.4;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@media (max-width: 560px) {
+  .rail {
+    gap: var(--s3);
+    padding-inline: var(--s3);
+  }
+  .rail-stat[data-optional='true'] {
+    display: none;
+  }
+}
+
+/* --------------------------------------------------------------------------
+   10. COMPOSER
+   -------------------------------------------------------------------------- */
+
+.composer-wrap {
+  position: relative;
+  flex-shrink: 0;
+  padding: var(--s2) var(--s4) calc(var(--s3) + env(safe-area-inset-bottom, 0px));
+}
+
+.composer {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  border: 1px solid var(--line);
+  background: var(--surface-1);
+  border-radius: var(--r-pill);
+  padding: var(--s1) var(--s1) var(--s1) var(--s3);
+  transition: border-color var(--d-fast) var(--ease-out),
+    box-shadow var(--d-fast) var(--ease-out), background var(--d-fast) var(--ease-out);
+}
+
+.composer:focus-within {
+  border-color: var(--phosphor-dim);
+  background: var(--surface-2);
+  box-shadow: 0 0 0 3px rgba(61, 245, 165, 0.09);
+}
+
+/* Cooldown: the send button drains instead of the whole bar flashing red.
+   A rate limit is information, not an error. */
+.composer[data-cooldown='true'] {
+  border-color: var(--solar);
+}
+
+.composer-prompt {
+  color: var(--phosphor);
+  flex-shrink: 0;
+  font-weight: 700;
+  user-select: none;
+}
+
+.composer input {
+  flex: 1;
+  min-width: 0;
   background: transparent;
   border: none;
-  color: var(--warn);
-  font-family: inherit;
-  font-size: inherit;
-  cursor: pointer;
-  padding: 0;
-}
-
-.terminal-exit:hover,
-.terminal-exit:focus-visible {
-  text-decoration: underline;
   outline: none;
+  color: var(--ink);
+  /* 16px floor — anything smaller and iOS Safari zooms the viewport on focus */
+  font-size: max(16px, var(--t-body));
+  padding: var(--s2) 0;
+  caret-color: var(--phosphor);
 }
 
-/* Login page authenticate button */
-.login-auth-btn {
-  margin-top: 1.5rem;
-  display: block;
-  width: 100%;
-  padding: 0.65rem 1rem;
-  background: transparent;
-  color: var(--text);
-  border: 1px solid var(--text);
-  border-radius: 0;
-  box-shadow: none;
-  font-family: inherit;
-  font-size: 1rem;
-  letter-spacing: 0.08em;
+.composer input::placeholder {
+  color: var(--ink-ghost);
+}
+
+/* Character meter — a ring that fills as you approach the 140 limit and
+   turns amber in the last 20. Replaces the "132/140" counter noise. */
+.meter {
+  flex-shrink: 0;
+  width: 22px;
+  height: 22px;
+  transform: rotate(-90deg);
+}
+
+.meter circle {
+  fill: none;
+  stroke-width: 2.5;
+  stroke-linecap: round;
+}
+
+.meter .track {
+  stroke: rgba(255, 255, 255, 0.08);
+}
+
+.meter .fill {
+  stroke: var(--phosphor);
+  transition: stroke-dashoffset var(--d-fast) linear, stroke var(--d-fast) linear;
+}
+
+.meter[data-level='warn'] .fill {
+  stroke: var(--solar);
+}
+
+.meter[data-level='max'] .fill {
+  stroke: var(--ember);
+}
+
+.send {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  border: none;
+  background: var(--phosphor);
+  color: var(--void);
   cursor: pointer;
-  transition: opacity 0.15s, background 0.15s, color 0.15s;
+  transition: transform var(--d-fast) var(--ease-spring),
+    opacity var(--d-fast) var(--ease-out), background var(--d-fast) var(--ease-out);
 }
 
-.login-auth-btn:hover:not(:disabled),
-.login-auth-btn:focus-visible {
-  background: var(--text);
-  color: var(--bg);
-  outline: none;
+.send:hover:not(:disabled) {
+  background: #5cffb8;
 }
 
-.login-auth-btn:disabled {
-  opacity: 0.5;
+.send:active:not(:disabled) {
+  transform: scale(0.9);
+}
+
+.send:disabled {
+  background: var(--surface-3);
+  color: var(--ink-ghost);
   cursor: not-allowed;
 }
 
-.msg-fading {
-  opacity: 0.5;
-  transition: opacity 1s linear;
+.send svg {
+  width: 16px;
+  height: 16px;
+}
+
+.composer-hint {
+  display: flex;
+  gap: var(--s3);
+  justify-content: center;
+  margin-top: var(--s2);
+  font-size: var(--t-micro);
+  color: var(--ink-ghost);
+  letter-spacing: var(--track-mid);
+  text-transform: uppercase;
+}
+
+@media (max-width: 560px) {
+  .composer-hint {
+    display: none;
+  }
+}
+
+kbd {
+  font: inherit;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  padding: 0 0.3rem;
+  color: var(--ink-mute);
+  background: var(--surface-1);
+}
+
+/* --------------------------------------------------------------------------
+   11. COMMAND PALETTE
+   Slash commands were undiscoverable — you had to already know /help existed.
+   Typing "/" now opens a real palette with arrow-key navigation and inline
+   usage, so the power features teach themselves.
+   -------------------------------------------------------------------------- */
+
+.palette {
+  position: absolute;
+  left: var(--s4);
+  right: var(--s4);
+  bottom: calc(100% - var(--s2));
+  z-index: 6;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-lg);
+  background: rgba(11, 17, 23, 0.96);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  box-shadow: var(--lift-2);
+  overflow: hidden;
+  animation: palette-in var(--d-mid) var(--ease-out) both;
+}
+
+@keyframes palette-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 10px, 0) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.palette-label {
+  padding: var(--s2) var(--s3);
+  font-size: var(--t-micro);
+  letter-spacing: var(--track-wide);
+  text-transform: uppercase;
+  color: var(--ink-ghost);
+  border-bottom: 1px solid var(--line-faint);
+}
+
+.palette-list {
+  max-height: min(46vh, 320px);
+  overflow-y: auto;
+  padding: var(--s1);
+}
+
+.palette-item {
+  display: flex;
+  align-items: baseline;
+  gap: var(--s3);
+  width: 100%;
+  text-align: left;
+  padding: var(--s2) var(--s3);
+  border: none;
+  background: transparent;
+  border-radius: var(--r-md);
+  cursor: pointer;
+  color: var(--ink-soft);
+}
+
+.palette-item[aria-selected='true'] {
+  background: rgba(61, 245, 165, 0.1);
+  color: var(--ink);
+  box-shadow: inset 2px 0 0 var(--phosphor);
+}
+
+.palette-item b {
+  font-weight: 700;
+  color: var(--phosphor);
+  flex-shrink: 0;
+}
+
+.palette-item span {
+  font-size: var(--t-small);
+  color: var(--ink-mute);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.palette-item[aria-selected='true'] span {
+  color: var(--ink-soft);
+}
+
+/* --------------------------------------------------------------------------
+   12. TOASTS
+   -------------------------------------------------------------------------- */
+
+.toasts {
+  position: fixed;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: calc(96px + env(safe-area-inset-bottom, 0px));
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--s2);
+  width: min(520px, calc(100vw - 2rem));
+  pointer-events: none;
+}
+
+.toast {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  max-width: 100%;
+  padding: var(--s2) var(--s3);
+  border-radius: var(--r-pill);
+  border: 1px solid var(--line-strong);
+  background: rgba(17, 26, 34, 0.96);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  box-shadow: var(--lift-1);
+  font-size: var(--t-small);
+  color: var(--ink);
+  animation: toast-in var(--d-mid) var(--ease-spring) both;
+}
+
+.toast[data-tone='error'] {
+  border-color: var(--ember-dim);
+  color: var(--ember);
+}
+
+.toast[data-tone='success'] {
+  border-color: var(--phosphor-dim);
+  color: var(--phosphor);
+}
+
+.toast[data-leaving='true'] {
+  animation: toast-out var(--d-mid) var(--ease-out) both;
+}
+
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 14px, 0) scale(0.94);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes toast-out {
+  to {
+    opacity: 0;
+    transform: translate3d(0, -6px, 0) scale(0.96);
+  }
+}
+
+/* --------------------------------------------------------------------------
+   13. IDENTITY REVEAL
+   The handle rotation is the product's boldest promise and it used to arrive
+   as a grey line of log text. It now gets one held beat on entry.
+   -------------------------------------------------------------------------- */
+
+.reveal {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: grid;
+  place-items: center;
+  background: rgba(4, 7, 10, 0.9);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  animation: fade-in var(--d-mid) var(--ease-out) both;
+  cursor: pointer;
+  padding: var(--s5);
+}
+
+.reveal[data-leaving='true'] {
+  animation: fade-out var(--d-mid) var(--ease-out) both;
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes fade-out {
+  to {
+    opacity: 0;
+  }
+}
+
+.reveal-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--s3);
+  text-align: center;
+  animation: msg-in var(--d-slow) var(--ease-spring) both;
+}
+
+.reveal-kicker {
+  font-size: var(--t-micro);
+  letter-spacing: var(--track-wide);
+  text-transform: uppercase;
+  color: var(--phosphor);
+}
+
+.reveal-handle {
+  font-size: var(--t-title);
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.reveal-note {
+  font-size: var(--t-small);
+  color: var(--ink-mute);
+  max-width: 32ch;
+  line-height: 1.7;
+}
+
+/* --------------------------------------------------------------------------
+   14. ENTRY / LOGIN
+   -------------------------------------------------------------------------- */
+
+.entry {
+  position: relative;
+  z-index: 1;
+  height: 100dvh;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: var(--s6) var(--s5);
+  padding-block: max(var(--s6), env(safe-area-inset-top, 0px))
+    max(var(--s6), env(safe-area-inset-bottom, 0px));
+}
+
+.entry-inner {
+  width: 100%;
+  /* Sized so the payoff line sets on one line at the hero's maximum size —
+     "Nobody knows / who." leaves a one-word orphan and kills the punch */
+  max-width: 480px;
+  margin: 0 auto;
+}
+
+.entry-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2);
+  /* Extra left padding clears the live dot's expanding ping ring */
+  padding: 0.3rem 0.8rem 0.3rem 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: var(--r-pill);
+  font-size: var(--t-micro);
+  letter-spacing: var(--track-wide);
+  text-transform: uppercase;
+  color: var(--ink-soft);
+  margin-bottom: var(--s5);
+}
+
+/* Two-beat headline: the setup is typed at reading size, the payoff lands a
+   step larger and lit. Sizing them identically produced a wall of type with
+   an orphaned word on desktop and no clear entry point. */
+.entry-title {
+  font-size: var(--t-lead);
+  font-weight: 500;
+  line-height: 1.4;
+  color: var(--ink-soft);
+  margin-bottom: var(--s4);
+}
+
+.entry-title em {
+  font-style: normal;
+  display: block;
+  margin-top: var(--s1);
+  font-size: var(--t-hero);
+  font-weight: 700;
+  line-height: 1.04;
+  letter-spacing: -0.035em;
+  color: var(--phosphor);
+  text-shadow: 0 0 32px rgba(61, 245, 165, 0.28);
+}
+
+.entry-sub {
+  font-size: var(--t-small);
+  color: var(--ink-mute);
+  line-height: 1.75;
+  max-width: 40ch;
+  margin-bottom: var(--s5);
+}
+
+/* The three promises. Terminal boot log, but composed — each line lands on
+   its own beat so the guarantees are read, not skimmed. */
+.pillars {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  border: 1px solid var(--line-faint);
+  border-radius: var(--r-md);
+  overflow: hidden;
+  margin-bottom: var(--s5);
+}
+
+.pillar {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  padding: var(--s3);
+  background: rgba(255, 255, 255, 0.014);
+  animation: pillar-in var(--d-slow) var(--ease-out) both;
+}
+
+@keyframes pillar-in {
+  from {
+    opacity: 0;
+    transform: translate3d(-8px, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.pillar-icon {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  flex-shrink: 0;
+  border-radius: var(--r-sm);
+  background: rgba(61, 245, 165, 0.16);
+  color: var(--phosphor);
+}
+
+.pillar-icon svg {
+  width: 15px;
+  height: 15px;
+}
+
+.pillar b {
+  display: block;
+  font-size: var(--t-small);
+  font-weight: 600;
+  color: var(--ink);
+  letter-spacing: var(--track-mid);
+}
+
+.pillar span {
+  display: block;
+  font-size: var(--t-micro);
+  color: var(--ink-mute);
+  line-height: 1.6;
+}
+
+.pillar-ok {
+  margin-left: auto;
+  font-size: var(--t-micro);
+  color: var(--phosphor-dim);
+  letter-spacing: var(--track-mid);
+  flex-shrink: 0;
+}
+
+.entry-note {
+  margin-top: var(--s3);
+  font-size: var(--t-micro);
+  color: var(--ink-ghost);
+  line-height: 1.7;
+  text-align: center;
+}
+
+.entry-alert {
+  display: flex;
+  gap: var(--s2);
+  align-items: flex-start;
+  padding: var(--s3);
+  margin-bottom: var(--s3);
+  border: 1px solid var(--ember-dim);
+  border-radius: var(--r-md);
+  background: rgba(255, 95, 116, 0.07);
+  color: var(--ember);
+  font-size: var(--t-small);
+  line-height: 1.6;
+  animation: msg-in var(--d-mid) var(--ease-out) both;
+}
+
+/* Typed boot line + caret — the one piece of the old interface kept literally */
+.caret {
+  display: inline-block;
+  width: 0.55em;
+  height: 1.05em;
+  background: var(--phosphor);
+  vertical-align: text-bottom;
+  margin-left: 2px;
+  animation: blink 1.1s step-start infinite;
+}
+
+@keyframes blink {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0;
+  }
+}
+
+/* --------------------------------------------------------------------------
+   15. BOOT / LOADING
+   -------------------------------------------------------------------------- */
+
+.boot {
+  position: relative;
+  z-index: 1;
+  height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--s4);
+}
+
+.boot-ring {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  border: 2px solid var(--line);
+  border-top-color: var(--phosphor);
+  animation: spin 0.9s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.boot p {
+  font-size: var(--t-micro);
+  letter-spacing: var(--track-wide);
+  text-transform: uppercase;
+  color: var(--ink-mute);
+}
+
+/* --------------------------------------------------------------------------
+   16. REDUCED MOTION
+   Every ambient animation is decoration; none of it carries meaning that
+   isn't also carried by colour, position or text. So it all goes.
+   -------------------------------------------------------------------------- */
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  .ambient::before {
+    animation: none;
+  }
 }

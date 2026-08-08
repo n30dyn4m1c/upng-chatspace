@@ -26,11 +26,12 @@ export default defineConfig({
       registerType: 'autoUpdate',
       includeAssets: ['favicon.ico', 'apple-touch-icon.png', 'mask-icon.svg'],
       manifest: {
-        name: 'upng-chatspace',
-        short_name: 'upng-chat',
-        description: 'upng-chatspace — Terminal Interface',
-        theme_color: '#000000',
-        background_color: '#000000',
+        name: 'UPNG Chatspace',
+        short_name: 'Chatspace',
+        description:
+          'Live, anonymous campus channel for UPNG. New identity every login, every message gone in 30 minutes.',
+        theme_color: '#04070a',
+        background_color: '#04070a',
         display: 'standalone',
         scope: '/',
         start_url: '/',
