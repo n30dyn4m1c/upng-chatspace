@@ -4,9 +4,24 @@ on:
   push:
     branches: [master]
 
+permissions:
+  contents: read
+
+# Never run two deploys at once; let a running one finish
+concurrency:
+  group: firebase-deploy
+  cancel-in-progress: false
+
 jobs:
+  checks:
+    name: CI
+    uses: ./.github/workflows/ci.yml
+
   deploy:
+    name: Deploy hosting + Firestore rules
+    needs: checks
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -23,10 +38,12 @@ jobs:
       - name: Build
         run: npm run build
 
-      - name: Write Firebase service account key
-        run: echo '${{ secrets.FIREBASE_SERVICE_ACCOUNT }}' > "$RUNNER_TEMP/firebase-sa.json"
+      # Writes the key to a temp file and exports GOOGLE_APPLICATION_CREDENTIALS,
+      # without passing the secret through shell interpolation
+      - name: Authenticate to Google Cloud
+        uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
 
       - name: Deploy hosting + Firestore rules
-        run: npx firebase-tools deploy --only hosting,firestore:rules --project upng-chatspace --non-interactive
-        env:
-          GOOGLE_APPLICATION_CREDENTIALS: ${{ runner.temp }}/firebase-sa.json
+        run: npx firebase deploy --only hosting,firestore:rules --project upng-chatspace --non-interactive
