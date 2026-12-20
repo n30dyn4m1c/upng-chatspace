@@ -1,21 +1,33 @@
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import { VitePWA } from 'vite-plugin-pwa'
+import { fileURLToPath } from 'node:url'
 
 export default defineConfig({
+  resolve: {
+    alias: {
+      // Drop Firestore's Pipelines-only regex engine. See src/stubs/re2js.ts.
+      re2js: fileURLToPath(new URL('./src/stubs/re2js.ts', import.meta.url))
+    }
+  },
   server: {
     watch: {
       usePolling: true
     }
   },
   build: {
-    rollupOptions: {
+    rolldownOptions: {
       output: {
         // Split the heavy vendor code from app code so campus connections
         // only re-download the small app chunk on each deploy
-        manualChunks: {
-          firebase: ['firebase/app', 'firebase/auth', 'firebase/firestore'],
-          react: ['react', 'react-dom', 'react-router-dom']
+        codeSplitting: {
+          groups: [
+            { name: 'firebase', test: /node_modules[\\/](firebase|@firebase|idb|re2js)[\\/]/ },
+            {
+              name: 'react',
+              test: /node_modules[\\/](react|react-dom|react-router|react-router-dom|scheduler|@remix-run)[\\/]/
+            }
+          ]
         }
       }
     }
@@ -56,6 +68,9 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2}'],
+        // The moderation console is fetched on demand by admins only. Keeping
+        // it out of the precache means regular users never download it.
+        globIgnores: ['**/Admin-*.js'],
         // Firebase reserves /__/* on its hosting domains — most importantly
         // /__/auth/handler, which the sign-in popup navigates to. Without this
         // denylist the service worker serves the SPA shell there instead, the

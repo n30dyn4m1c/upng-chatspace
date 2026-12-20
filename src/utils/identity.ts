@@ -36,10 +36,7 @@ export function hueFor(handle: string): number {
  * shape as well as a colour, so the feed stays readable for colour-blind users
  * and in bright sunlight on a phone.
  */
-const SIGILS = [
-  '◆', '▲', '●', '■', '◉', '◈', '⬢', '★',
-  '▼', '◐', '⬟', '✦', '⬣', '◇', '▰', '⏣'
-]
+const SIGILS = ['◆', '▲', '●', '■', '◉', '◈', '⬢', '★', '▼', '◐', '⬟', '✦', '⬣', '◇', '▰', '⏣']
 
 export function sigilFor(handle: string): string {
   return SIGILS[hash(handle + '~s') % SIGILS.length]

@@ -17,16 +17,9 @@ const HOLD_MS = 2200
  * Dismissable by tap, key, or timeout; skipped entirely under reduced motion
  * preferences, which resolve it instantly rather than animating.
  */
-export default function IdentityReveal({
-  handle,
-  onDone
-}: {
-  handle: string
-  onDone: () => void
-}) {
+export default function IdentityReveal({ handle, onDone }: { handle: string; onDone: () => void }) {
   const reduced =
-    typeof window !== 'undefined' &&
-    window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
 
   const [text, setText] = useState(reduced ? handle : '')
   const [leaving, setLeaving] = useState(false)
@@ -83,8 +76,8 @@ export default function IdentityReveal({
         <span className="reveal-kicker">Identity minted</span>
         <span className="reveal-handle">{text}</span>
         <span className="reveal-note">
-          This is who you are for this session. Nobody can trace it to you — and
-          it is replaced the next time you sign in.
+          This is who you are for this session. Nobody can trace it to you — and it is replaced the
+          next time you sign in.
         </span>
       </div>
     </div>

@@ -50,8 +50,9 @@
   --ink-mute: #62766f;
   --ink-ghost: #3d4d48;
 
-  --font-mono: ui-monospace, 'SF Mono', 'JetBrains Mono', 'Fira Code',
-    'Cascadia Code', 'Roboto Mono', Menlo, Consolas, monospace;
+  --font-mono:
+    ui-monospace, 'SF Mono', 'JetBrains Mono', 'Fira Code', 'Cascadia Code', 'Roboto Mono', Menlo,
+    Consolas, monospace;
 
   /* Type scale — 1.25 ratio, clamped so it holds on a 320px campus phone
      and on a lecture-hall projector without a media query in sight. */
@@ -89,10 +90,8 @@
   --d-slow: 520ms;
 
   /* --- Elevation: glow, not drop shadow. Light sources don't cast down. -- */
-  --lift-1: 0 1px 0 rgba(255, 255, 255, 0.04) inset,
-    0 8px 24px -12px rgba(0, 0, 0, 0.9);
-  --lift-2: 0 1px 0 rgba(255, 255, 255, 0.05) inset,
-    0 20px 50px -20px rgba(0, 0, 0, 0.95);
+  --lift-1: 0 1px 0 rgba(255, 255, 255, 0.04) inset, 0 8px 24px -12px rgba(0, 0, 0, 0.9);
+  --lift-2: 0 1px 0 rgba(255, 255, 255, 0.05) inset, 0 20px 50px -20px rgba(0, 0, 0, 0.95);
 
   color-scheme: dark;
 }
@@ -365,8 +364,10 @@ input {
   text-transform: uppercase;
   cursor: pointer;
   white-space: nowrap;
-  transition: background var(--d-fast) var(--ease-out),
-    color var(--d-fast) var(--ease-out), border-color var(--d-fast) var(--ease-out),
+  transition:
+    background var(--d-fast) var(--ease-out),
+    color var(--d-fast) var(--ease-out),
+    border-color var(--d-fast) var(--ease-out),
     transform var(--d-fast) var(--ease-spring);
 }
 
@@ -507,8 +508,10 @@ input {
   gap: var(--s3);
   padding: var(--s2) var(--s2) var(--s2) 0;
   border-radius: var(--r-md);
-  transition: background var(--d-fast) var(--ease-out),
-    opacity var(--d-slow) linear, filter var(--d-slow) linear;
+  transition:
+    background var(--d-fast) var(--ease-out),
+    opacity var(--d-slow) linear,
+    filter var(--d-slow) linear;
   animation: msg-in var(--d-mid) var(--ease-out) both;
 }
 
@@ -964,8 +967,10 @@ input {
   background: var(--surface-1);
   border-radius: var(--r-pill);
   padding: var(--s1) var(--s1) var(--s1) var(--s3);
-  transition: border-color var(--d-fast) var(--ease-out),
-    box-shadow var(--d-fast) var(--ease-out), background var(--d-fast) var(--ease-out);
+  transition:
+    border-color var(--d-fast) var(--ease-out),
+    box-shadow var(--d-fast) var(--ease-out),
+    background var(--d-fast) var(--ease-out);
 }
 
 .composer:focus-within {
@@ -1025,7 +1030,9 @@ input {
 
 .meter .fill {
   stroke: var(--phosphor);
-  transition: stroke-dashoffset var(--d-fast) linear, stroke var(--d-fast) linear;
+  transition:
+    stroke-dashoffset var(--d-fast) linear,
+    stroke var(--d-fast) linear;
 }
 
 .meter[data-level='warn'] .fill {
@@ -1047,8 +1054,10 @@ input {
   background: var(--phosphor);
   color: var(--void);
   cursor: pointer;
-  transition: transform var(--d-fast) var(--ease-spring),
-    opacity var(--d-fast) var(--ease-out), background var(--d-fast) var(--ease-out);
+  transition:
+    transform var(--d-fast) var(--ease-spring),
+    opacity var(--d-fast) var(--ease-out),
+    background var(--d-fast) var(--ease-out);
 }
 
 .send:hover:not(:disabled) {
@@ -1559,4 +1568,108 @@ kbd {
   .ambient::before {
     animation: none;
   }
+}
+
+/* --------------------------------------------------------------------------
+   ADMIN — moderation console (lazy chunk, admins only)
+   Same surfaces and type as the feed; ember marks the destructive actions.
+   -------------------------------------------------------------------------- */
+
+/* The chat feed anchors to the bottom; the console reads top-down */
+.feed-inner.admin {
+  justify-content: flex-start;
+  gap: 1.5rem;
+}
+
+/* Router links styled as buttons (topbar "Admin" / "Chat") */
+a.btn {
+  text-decoration: none;
+}
+
+.admin-h {
+  margin: 0.5rem 0 0.75rem;
+  font-size: var(--t-small);
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--plasma);
+}
+
+.admin-h span {
+  margin-left: 0.5em;
+  color: var(--ink-mute);
+}
+
+.admin-empty {
+  color: var(--ink-mute);
+  font-size: var(--t-small);
+}
+
+.admin-card {
+  display: grid;
+  gap: 0.5rem;
+  margin-bottom: 0.75rem;
+  padding: 0.75rem 0.9rem;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface-1);
+}
+
+.admin-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.admin-handle {
+  color: var(--ink);
+}
+
+.admin-meta {
+  color: var(--ink-mute);
+  font-size: var(--t-micro);
+}
+
+.admin-row .btn {
+  margin-left: auto;
+}
+
+.admin-id {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 0.75rem;
+  color: var(--ink-soft);
+  font-size: var(--t-small);
+  word-break: break-all;
+}
+
+.admin-id code {
+  color: var(--ink-mute);
+}
+
+.admin-chip {
+  padding: 0 0.45em;
+  border: 1px solid var(--ember-dim);
+  border-radius: 4px;
+  color: var(--ember);
+  font-size: var(--t-micro);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+.admin-chip[data-tone='warn'] {
+  border-color: var(--line-strong);
+  color: var(--solar);
+}
+
+.admin-actions {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.admin-text {
+  margin: 0;
+  color: var(--ink);
+  white-space: pre-wrap;
 }

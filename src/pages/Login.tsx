@@ -16,10 +16,7 @@ const TYPED = 'Campus is talking right now.'
 const TYPE_MS = 34
 
 // User dismissed the popup themselves — not an error, say nothing
-const IGNORED_CODES = new Set([
-  'auth/popup-closed-by-user',
-  'auth/cancelled-popup-request'
-])
+const IGNORED_CODES = new Set(['auth/popup-closed-by-user', 'auth/cancelled-popup-request'])
 
 // Popup can't work in this environment (blocked, standalone PWA, in-app
 // browser, no window.open) — fall back to the full-page redirect flow
@@ -99,7 +96,11 @@ const PILLARS = [
 export default function Login() {
   const { error: ctxError, clearError } = useUser()
 
-  const [typed, setTyped] = useState('')
+  // Reduced-motion users get the full line at once instead of the typing effect
+  const [reducedMotion] = useState(
+    () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
+  )
+  const [typed, setTyped] = useState(() => (reducedMotion ? TYPED : ''))
   const [busy, setBusy] = useState(false)
   const [localError, setLocalError] = useState<string | null>(null)
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null)
@@ -116,11 +117,7 @@ export default function Login() {
   }, [])
 
   useEffect(() => {
-    const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
-    if (reduced) {
-      setTyped(TYPED)
-      return
-    }
+    if (reducedMotion) return
     let i = 0
     const id = setInterval(() => {
       i++
@@ -129,7 +126,7 @@ export default function Login() {
     }, TYPE_MS)
     timerRef.current = id
     return () => clearInterval(id)
-  }, [])
+  }, [reducedMotion])
 
   async function handleAuth() {
     setLocalError(null)
@@ -182,9 +179,8 @@ export default function Login() {
           </h1>
 
           <p className="entry-sub">
-            One live channel for UPNG students and staff. You arrive as someone
-            new every time, and everything said here is deleted thirty minutes
-            after it&apos;s said.
+            One live channel for UPNG students and staff. You arrive as someone new every time, and
+            everything said here is deleted thirty minutes after it&apos;s said.
           </p>
 
           <div className="pillars">
@@ -215,18 +211,14 @@ export default function Login() {
             </div>
           )}
 
-          <button
-            onClick={handleAuth}
-            disabled={busy}
-            className="btn btn--primary btn--lg"
-          >
+          <button onClick={handleAuth} disabled={busy} className="btn btn--primary btn--lg">
             {busy ? 'Opening sign-in…' : 'Continue with UPNG email'}
           </button>
 
           <p className="entry-note">
-            Any <b>upng.ac.pg</b> address, students and staff. If no sign-in
-            window appears, allow pop-ups — or press the button again and
-            we&apos;ll route you through a full-page sign-in.
+            Any <b>upng.ac.pg</b> address, students and staff. If no sign-in window appears, allow
+            pop-ups — or press the button again and we&apos;ll route you through a full-page
+            sign-in.
           </p>
         </div>
       </main>

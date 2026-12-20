@@ -4,7 +4,6 @@ import { hueFor } from '../utils/identity'
 
 export interface FeedMessage {
   id: string
-  uid: string
   handle: string
   text: string
   timestamp: Date

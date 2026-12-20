@@ -1,13 +1,10 @@
-import { createContext, useContext, useEffect, useState, ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useState, ReactNode } from 'react'
 import { onAuthStateChanged, signOut } from 'firebase/auth'
-import {
-  doc,
-  getDoc,
-  setDoc,
-  updateDoc,
-  serverTimestamp
-} from 'firebase/firestore'
+import { doc, getDoc, updateDoc, serverTimestamp } from 'firebase/firestore'
 import { auth, db } from '../firebase'
+import { createProfile, rotateHandle } from '../lib/writes'
+import { claimFreshHandle } from '../utils/claimHandle'
+import { BANNED_TEXT } from '../utils/writeErrors'
 
 export interface UserInfo {
   uid: string
@@ -17,45 +14,51 @@ export interface UserInfo {
 
 interface UserContextValue {
   user: UserInfo | null
+  /** True when `admins/{uid}` exists. Rules guard the data either way. */
+  isAdmin: boolean
   loading: boolean
   error: string | null
   clearError: () => void
+  /**
+   * Re-read the caller's own profile after the server refuses a write. If an
+   * admin has banned the account since login, sign out and say so, and
+   * resolve true. Otherwise resolve false and let the caller explain.
+   */
+  checkBanned: () => Promise<boolean>
 }
-
-const ADJECTIVES = [
-  'Silent', 'Swift', 'Ghost', 'Feral', 'Lone', 'Dark', 'Wild', 'Hidden', 'Quiet', 'Bright',
-  'Neon', 'Static', 'Rogue', 'Echo', 'Midnight', 'Electric', 'Solar', 'Shadow'
-]
-const ANIMALS = [
-  'Kapul', 'Muruk', 'Magani', 'Pisin', 'Torosel', 'Rokrok', 'Kindam', 'Pukpuk', 'Sinek',
-  'Kumul', 'Guria', 'Taragau'
-]
 
 // Marks the current browser session — cleared on [EXIT] so every fresh
 // login gets a brand-new identity, while a mid-chat page refresh keeps it.
-export const SESSION_KEY = 'chatspace-session'
+// v2: the first load after the security update must rotate, because only a
+// rotation writes the `handles` mapping the new rules need before posting.
+export const SESSION_KEY = 'chatspace-session-v2'
 
-// Any address on upng.ac.pg or a subdomain (student.upng.ac.pg, staff.upng.ac.pg, ...)
+// Any address on upng.ac.pg or a subdomain (student.upng.ac.pg, staff.upng.ac.pg, ...).
+// firestore.rules enforces the same check; this one just fails fast and politely.
 const DOMAIN_PATTERN = /@([a-z0-9-]+\.)*upng\.ac\.pg$/
-
-function generateHandle(): string {
-  const adj    = ADJECTIVES[Math.floor(Math.random() * ADJECTIVES.length)]
-  const animal = ANIMALS[Math.floor(Math.random() * ANIMALS.length)]
-  const num    = Math.floor(Math.random() * 90) + 10
-  return `${adj}_${animal}_${num}`
-}
 
 const UserContext = createContext<UserContextValue>({
   user: null,
+  isAdmin: false,
   loading: true,
   error: null,
-  clearError: () => {}
+  clearError: () => {},
+  checkBanned: async () => false
 })
 
+async function fetchIsAdmin(uid: string): Promise<boolean> {
+  try {
+    return (await getDoc(doc(db, 'admins', uid))).exists()
+  } catch {
+    return false
+  }
+}
+
 export function UserProvider({ children }: { children: ReactNode }) {
-  const [user, setUser]       = useState<UserInfo | null>(null)
+  const [user, setUser] = useState<UserInfo | null>(null)
+  const [isAdmin, setIsAdmin] = useState(false)
   const [loading, setLoading] = useState(true)
-  const [error, setError]     = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
     // Safety: if onAuthStateChanged never fires, stop loading after 4s
@@ -66,6 +69,8 @@ export function UserProvider({ children }: { children: ReactNode }) {
     const unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
       clearTimeout(timeout)
 
+      setIsAdmin(false)
+
       if (!firebaseUser) {
         setUser(null)
         setLoading(false)
@@ -75,7 +80,7 @@ export function UserProvider({ children }: { children: ReactNode }) {
       const email = firebaseUser.email ?? ''
 
       // Domain whitelist check — students, staff, any UPNG subdomain
-      if (!DOMAIN_PATTERN.test(email.toLowerCase())) {
+      if (!firebaseUser.emailVerified || !DOMAIN_PATTERN.test(email.toLowerCase())) {
         await signOut(auth).catch(() => {})
         setError('Access denied — sign in with a upng.ac.pg email address.')
         setUser(null)
@@ -83,17 +88,21 @@ export function UserProvider({ children }: { children: ReactNode }) {
         return
       }
 
+      const uid = firebaseUser.uid
+
       try {
-        const userRef = doc(db, 'users', firebaseUser.uid)
-        const snap    = await getDoc(userRef)
+        const userRef = doc(db, 'users', uid)
+        // A user may read only their own admins doc; a missing doc means no.
+        // Read in parallel so it adds no latency to login.
+        const [snap, admin] = await Promise.all([getDoc(userRef), fetchIsAdmin(uid)])
 
         if (snap.exists()) {
           const data = snap.data()
 
-          // Banned check
+          // Banned check (the rules refuse a banned user's writes regardless)
           if (data.banned === true) {
             await signOut(auth).catch(() => {})
-            setError('Access denied — this account has been suspended.')
+            setError(BANNED_TEXT)
             setUser(null)
             setLoading(false)
             return
@@ -105,13 +114,12 @@ export function UserProvider({ children }: { children: ReactNode }) {
           // The marker survives page refreshes but is cleared on [EXIT]
           // and gone when the browser tab/app is closed.
           if (sessionStorage.getItem(SESSION_KEY) === null) {
-            const fresh = generateHandle()
             try {
-              await updateDoc(userRef, { handle: fresh, lastSeen: serverTimestamp() })
-              handle = fresh
-            } catch {
+              handle = await claimFreshHandle((h) => rotateHandle(db, uid, h), { avoid: handle })
+            } catch (err) {
               // Rotation is best-effort — a transient write failure keeps the
               // previous handle rather than blocking entry to the chat
+              console.error('Handle rotation failed:', err)
             }
             sessionStorage.setItem(SESSION_KEY, '1')
           } else {
@@ -120,20 +128,15 @@ export function UserProvider({ children }: { children: ReactNode }) {
           }
 
           setError(null)
-          setUser({ uid: firebaseUser.uid, handle, email })
+          setIsAdmin(admin)
+          setUser({ uid, handle, email })
         } else {
-          // First-time user — create profile
-          const handle = generateHandle()
-          await setDoc(userRef, {
-            handle,
-            email,
-            createdAt: serverTimestamp(),
-            lastSeen:  serverTimestamp(),
-            banned:    false
-          })
+          // First-time user — create profile and handle mapping together
+          const handle = await claimFreshHandle((h) => createProfile(db, uid, email, h))
           sessionStorage.setItem(SESSION_KEY, '1')
           setError(null)
-          setUser({ uid: firebaseUser.uid, handle, email })
+          setIsAdmin(admin)
+          setUser({ uid, handle, email })
         }
       } catch (err) {
         console.error('Profile error:', err)
@@ -150,12 +153,31 @@ export function UserProvider({ children }: { children: ReactNode }) {
     }
   }, [])
 
+  const uid = user?.uid
+  const checkBanned = useCallback(async () => {
+    if (!uid) return false
+    try {
+      const snap = await getDoc(doc(db, 'users', uid))
+      if (snap.data()?.banned !== true) return false
+    } catch {
+      return false
+    }
+    sessionStorage.removeItem(SESSION_KEY)
+    await signOut(auth).catch(() => {})
+    setError(BANNED_TEXT)
+    return true
+  }, [uid])
+
+  const clearError = useCallback(() => setError(null), [])
+
   return (
-    <UserContext.Provider value={{ user, loading, error, clearError: () => setError(null) }}>
+    <UserContext.Provider value={{ user, isAdmin, loading, error, clearError, checkBanned }}>
       {children}
     </UserContext.Provider>
   )
 }
 
+// The hook lives beside its provider on purpose; fast refresh just reloads this file.
+// eslint-disable-next-line react-refresh/only-export-components
 export const useUser = () => useContext(UserContext)
 export default UserContext
