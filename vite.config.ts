@@ -9,13 +9,18 @@ export default defineConfig({
     }
   },
   build: {
-    rollupOptions: {
+    rolldownOptions: {
       output: {
         // Split the heavy vendor code from app code so campus connections
         // only re-download the small app chunk on each deploy
-        manualChunks: {
-          firebase: ['firebase/app', 'firebase/auth', 'firebase/firestore'],
-          react: ['react', 'react-dom', 'react-router-dom']
+        codeSplitting: {
+          groups: [
+            { name: 'firebase', test: /node_modules[\\/](firebase|@firebase|idb|re2js)[\\/]/ },
+            {
+              name: 'react',
+              test: /node_modules[\\/](react|react-dom|react-router|react-router-dom|scheduler|@remix-run)[\\/]/
+            }
+          ]
         }
       }
     }

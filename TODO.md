@@ -1,0 +1,81 @@
+# TODO: UPNG Chatspace — security, quality and moderation update
+
+_Claude Code keeps this file updated. Read it first in every session._
+
+## Status
+**Current milestone:** M1
+**Last updated:** 2026-12-20
+**Branch:** `claude/security-hardening-2026-12`
+**Blockers / questions for the user:** none
+
+## Milestones
+
+### M0: Baseline and tooling
+- [x] Create branch `claude/security-hardening-2026-12` from `master`
+- [x] Record baseline: `npm ci`, `npm run build`, `npm audit --omit=dev` counts → progress log
+- [x] Add `firebase-tools` as a devDependency. Add `firestore.indexes.json` if missing and reference it in `firebase.json`
+- [x] Add emulator config to `firebase.json` (auth, firestore, ui). Add `VITE_USE_EMULATORS` handling in `src/firebase.ts` (connect only when the flag is set)
+- [x] Add scripts: `typecheck`, `lint`, `test`, `test:rules`
+- [x] Verify: `firebase emulators:exec --only firestore "echo ok"` runs locally
+
+### M1: Lint and unit tests on the current code
+- [ ] ESLint flat config (typescript-eslint, react-hooks, react-refresh) plus Prettier. Fix findings without changing behaviour
+- [ ] Vitest + jsdom. Unit tests for `commandParser` (every command, bad input, quoting), `identity` (deterministic hue/sigil, hue in 120–300°), handle generation format
+- [ ] Verify: `npm run lint && npm run typecheck && npm test`
+
+### M2: Rules tests that reproduce the current holes
+- [ ] Set up `@firebase/rules-unit-testing` with helpers for: UPNG verified user, non-UPNG user, unverified user, banned user, admin
+- [ ] Write a failing (deny-expected) test for each problem 1–9 in SPECS.md, plus allow tests for the normal flows. Mark them `.fails` or skip-with-reason only until M3 makes them pass, and note which ones in the log
+- [ ] Verify: the suite runs, and the expected failures are exactly problems 1–9
+
+### M3: New schema and rules
+- [ ] Rewrite `firestore.rules`: helper functions (`isUpng()`, `isAdmin()`, `notBanned()`, `userDoc()`), private `users`, `handles` (admin read, owner create/rotate with a collision guard), `admins` (no client writes), uid-free `messages` with handle check plus a `lastPostAt` batch rate limit, strict polls with per-poll voter tokens, reports/suggestions with status and admin access
+- [ ] Old-shape `users` docs stay readable and updatable by their owners (no lockout)
+- [ ] All M2 tests pass with no `.fails` or skip markers left. Add tests for: rate limit, handle collision, admin powers, field whitelists, expiry bounds
+- [ ] Verify: `npm run test:rules`
+
+### M4: Client changes for the new schema
+- [ ] UserContext: create and rotate the handle with the `handles` mapping (batched), retry on collision, read the ban state from its own doc
+- [ ] Terminal: batched send with `lastPostAt`, no uid on messages, own-message detection by handle, `/report` by handle, poll create and vote with the new voter token, friendly toasts for permission-denied, rate-limit and banned cases
+- [ ] Unit test the payload builders, for example that a message payload has no `uid`
+- [ ] Verify: lint, typecheck, test, build. Then a manual run on the emulators: sign in, send, poll, vote, report, re-login rotates the handle
+
+### M5: Admin view
+- [ ] Add an `admins/{uid}` check in UserContext (`isAdmin`)
+- [ ] Lazy-load the `/admin` route in terminal style: open reports (reported handle → email/uid via `handles` + `users`), ban/unban, resolve, suggestions list. Non-admins are redirected
+- [ ] Component test for the admin gate. Rules tests already cover data access
+- [ ] Verify: manual run on the emulators: admin bans a user, and the banned user's next send is denied and shows the toast
+
+### M6: Dependency upgrades
+- [ ] Clear `npm audit` high/critical findings
+- [ ] Upgrade Firebase JS SDK, Vite, plugin-react and vite-plugin-pwa to current stable. Check that the PWA build still excludes `/__/` and the chunks still split
+- [ ] Try React 19 and React Router 7. Keep them or revert (record the reason in Decisions)
+- [ ] `functions/`: firebase-functions v2, firebase-admin latest, Node 22. Adapt the flood check to the `handles`/`lastPostAt` schema. Keep it undeployed
+- [ ] Verify: the full check suite, `cd functions && npm run build`, and bundle size compared with the M0 baseline (log it)
+
+### M7: CI
+- [ ] `.github/workflows/ci.yml` on PR and push: setup-node 20, setup-java 21, `npm ci`, lint, typecheck, test, test:rules, build, functions build
+- [ ] Deploy workflow: make it depend on CI (a reusable workflow or `needs`), and switch to `google-github-actions/auth` with the existing `FIREBASE_SERVICE_ACCOUNT` secret
+- [ ] Verify: `actionlint` if available, and push the branch so CI runs on GitHub. Report the result
+
+### M8: Migration and docs
+- [ ] `scripts/migrate-2026-12.ts` (Admin SDK, dry-run by default, `--apply` flag): backfill `handles` for existing users, report the count of messages still carrying `uid` (TTL drains them within about 24 h), set up `lastPostAt`. Test it against the emulator with seeded old-shape data
+- [ ] README: schema, security summary, caveats (update "pseudonymous" to say what is now guaranteed), admin setup, testing, scripts
+- [ ] DEPLOYMENT.md: safe order (hosting → wait → rules), TTL policy on `handles.expiresAt`, admin bootstrap, migration run steps, rollback (redeploy the previous rules)
+- [ ] Verify: every box in the SPECS.md Definition of done is ticked. Write the final summary in the log
+
+## Progress log
+<!-- Append one short entry per work block: what was done, what was verified, what's next. Newest at the bottom. -->
+- 2026-12-20: Files created from a review of commit 9ea3f1f. Build passes, 0 tests, 17 audit findings (2 critical, 3 high).
+- 2026-12-20 M0: Baseline on master: `npm ci` ok, `npm run build` ok. Bundle (gzip): firebase 106.16 KB, react 52.25 KB, app 10.40 KB, css 5.39 KB → JS total 168.8 KB (precache 647.9 KiB). `npm audit`: 17 (2 critical, 3 high, 12 moderate).
+- 2026-12-20 M0: Upgraded Firebase 10→12, Vite 5→8, plugin-react 4→6, vite-plugin-pwa 0.20→2.0 early (see Decisions). Ported `manualChunks` to rolldown `codeSplitting.groups`; firebase/react chunks still split, `/__/` denylist still in `sw.js`. Added firebase-tools 15.40, emulator config, `firestore.indexes.json`, `VITE_USE_EMULATORS`, scripts, vitest configs. Verified `firebase emulators:exec --only firestore "echo ok"` and `npm run typecheck`.
+
+## Decisions
+<!-- Non-obvious choices made during the run, each with a one-line reason. -->
+- Spark plan only: everything is enforced in rules, and functions stay optional and undeployed (user's choice, no billing).
+- Branch plus push, no merge to `master`: pushing to `master` auto-deploys the live site.
+- Pulled the Firebase SDK / Vite / plugin-react / vite-plugin-pwa upgrades forward from M6 to M0: current Vitest (5.x) needs Vite ≥ 6.4 and current `@firebase/rules-unit-testing` needs a current Firebase SDK. Doing it once avoids writing the test configs twice.
+- Firebase JS SDK 12, not 13: v13 declares Node ≥ 24.12 (CI and the spec use Node 20/22) and its bundle is larger again. `@firebase/rules-unit-testing` 5 matches SDK 12.
+- firebase-tools pinned to 15.40: v16 refuses to run the emulators on Java < 25, and the spec and CI use Java 21.
+- TypeScript stays on 5.9: typescript-eslint 8 supports TypeScript < 6.1 only.
+- Rules tests use the project id `demo-upng-chatspace`. The `demo-` prefix makes the emulators refuse to reach any real Google service.

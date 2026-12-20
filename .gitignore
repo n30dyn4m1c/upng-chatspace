@@ -9,3 +9,6 @@ dist-ssr
 dev-sw.js
 sw.js
 workbox-*.js
+*-debug.log
+.firebase-emulator-data
+coverage
