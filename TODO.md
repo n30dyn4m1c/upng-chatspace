@@ -3,7 +3,7 @@
 _Claude Code keeps this file updated. Read it first in every session._
 
 ## Status
-**Current milestone:** M2
+**Current milestone:** M3
 **Last updated:** 2026-12-20
 **Branch:** `claude/security-hardening-2026-12`
 **Blockers / questions for the user:** none
@@ -24,9 +24,9 @@ _Claude Code keeps this file updated. Read it first in every session._
 - [x] Verify: `npm run lint && npm run typecheck && npm test`
 
 ### M2: Rules tests that reproduce the current holes
-- [ ] Set up `@firebase/rules-unit-testing` with helpers for: UPNG verified user, non-UPNG user, unverified user, banned user, admin
-- [ ] Write a failing (deny-expected) test for each problem 1–9 in SPECS.md, plus allow tests for the normal flows. Mark them `.fails` or skip-with-reason only until M3 makes them pass, and note which ones in the log
-- [ ] Verify: the suite runs, and the expected failures are exactly problems 1–9
+- [x] Set up `@firebase/rules-unit-testing` with helpers for: UPNG verified user, non-UPNG user, unverified user, banned user, admin
+- [x] Write a failing (deny-expected) test for each problem 1–9 in SPECS.md, plus allow tests for the normal flows. Mark them `.fails` or skip-with-reason only until M3 makes them pass, and note which ones in the log
+- [x] Verify: the suite runs, and the expected failures are exactly problems 1–9
 
 ### M3: New schema and rules
 - [ ] Rewrite `firestore.rules`: helper functions (`isUpng()`, `isAdmin()`, `notBanned()`, `userDoc()`), private `users`, `handles` (admin read, owner create/rotate with a collision guard), `admins` (no client writes), uid-free `messages` with handle check plus a `lastPostAt` batch rate limit, strict polls with per-poll voter tokens, reports/suggestions with status and admin access
@@ -70,6 +70,7 @@ _Claude Code keeps this file updated. Read it first in every session._
 - 2026-12-20 M0: Baseline on master: `npm ci` ok, `npm run build` ok. Bundle (gzip): firebase 106.16 KB, react 52.25 KB, app 10.40 KB, css 5.39 KB → JS total 168.8 KB (precache 647.9 KiB). `npm audit`: 17 (2 critical, 3 high, 12 moderate).
 - 2026-12-20 M0: Upgraded Firebase 10→12, Vite 5→8, plugin-react 4→6, vite-plugin-pwa 0.20→2.0 early (see Decisions). Ported `manualChunks` to rolldown `codeSplitting.groups`; firebase/react chunks still split, `/__/` denylist still in `sw.js`. Added firebase-tools 15.40, emulator config, `firestore.indexes.json`, `VITE_USE_EMULATORS`, scripts, vitest configs. Verified `firebase emulators:exec --only firestore "echo ok"` and `npm run typecheck`.
 - 2026-12-20 M1: ESLint 10 flat config (typescript-eslint, react-hooks 7, react-refresh) + Prettier (matches the existing no-semicolon style). Fixed 5 errors without behaviour change: set-state-in-effect in Composer/Login (state adjusted during render / lazy init), impure `Date.now()` in render, `any` in `CommandResult` (now a typed union), unused arg in functions. Two react-refresh warnings suppressed with a comment (hooks beside their providers). Extracted `generateHandle` to `src/utils/handle.ts`. 33 unit tests (commandParser, identity, handle). Verified lint, typecheck, test, build.
+- 2026-12-20 M2: 151 rules tests in `tests/rules/` (helpers for UPNG/outsider/unverified/look-alike/anon, banned user, admin, old-shape profile). `holes.test.ts` reproduces each review problem P1–P9 exactly as an exploit against the old rules: all 12 exploits succeed today (run as `.fails`). Against the old rules: 95 pass, 56 expected failures listed in `tests/rules/pending.ts`. Expected-failure deny tests: P1×4, P2×2, P3×6, P4×1, P5×2, P6×3, P7×5, P8×2, P9×6, plus 2 for new requirements (reports must not carry `reporterUid`; a profile needs its handle mapping). The remaining 26 expected failures are allow tests for the new schema (uid-free messages, batched rate-limit stamp, handle mappings, voter tokens, admin access). Many new-schema deny tests already pass on the old rules only by accident, which is why `holes.test.ts` exists.
 
 ## Decisions
 <!-- Non-obvious choices made during the run, each with a one-line reason. -->
@@ -79,4 +80,8 @@ _Claude Code keeps this file updated. Read it first in every session._
 - Firebase JS SDK 12, not 13: v13 declares Node ≥ 24.12 (CI and the spec use Node 20/22) and its bundle is larger again. `@firebase/rules-unit-testing` 5 matches SDK 12.
 - firebase-tools pinned to 15.40: v16 refuses to run the emulators on Java < 25, and the spec and CI use Java 21.
 - TypeScript stays on 5.9: typescript-eslint 8 supports TypeScript < 6.1 only.
+- Rate-limit stamp has an id as well as a time: a message create needs `users.lastPostAt == request.time` **and** `users.lastPostId == <this message id>` after the batch. With the time alone, one batch could create hundreds of messages under a single stamp. Polls use `lastPollAt`/`lastPollId` with a 5-min gap.
+- Poll voter token = hex SHA-256 of `uid + "/" + pollId`, recomputed in rules with `hashing.sha256`, so a client can only add its own token. Tokens differ per poll, so votes can't be linked across polls without knowing the uid, and uids are no longer in any doc a normal user can read. Admins (who can see uids) could link votes; this is accepted.
+- `handles/{handle}` = `{uid, createdAt, expiresAt}`, admin-read only. `expiresAt` is 7 days ahead (rules accept 1–8 days), long enough for moderators to act on a report. Another user can take a handle once its mapping has expired. Posting needs both `users.handle == handle` and `handles/{handle}.uid == caller`, so two people can never post under one live handle.
+- Handles must come from the generator's word lists (checked in rules), so nobody can pick names like `System_Notice_00` or `Admin_…`.
 - Rules tests use the project id `demo-upng-chatspace`. The `demo-` prefix makes the emulators refuse to reach any real Google service.
