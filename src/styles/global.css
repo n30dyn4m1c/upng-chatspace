@@ -1575,8 +1575,15 @@ kbd {
    Same surfaces and type as the feed; ember marks the destructive actions.
    -------------------------------------------------------------------------- */
 
-.admin {
+/* The chat feed anchors to the bottom; the console reads top-down */
+.feed-inner.admin {
+  justify-content: flex-start;
   gap: 1.5rem;
+}
+
+/* Router links styled as buttons (topbar "Admin" / "Chat") */
+a.btn {
+  text-decoration: none;
 }
 
 .admin-h {

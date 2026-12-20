@@ -3,7 +3,7 @@
 _Claude Code keeps this file updated. Read it first in every session._
 
 ## Status
-**Current milestone:** M5
+**Current milestone:** M6
 **Last updated:** 2026-12-20
 **Branch:** `claude/security-hardening-2026-12`
 **Blockers / questions for the user:** none
@@ -41,10 +41,10 @@ _Claude Code keeps this file updated. Read it first in every session._
 - [x] Verify: lint, typecheck, test, build. Then a manual run on the emulators: sign in, send, poll, vote, report, re-login rotates the handle
 
 ### M5: Admin view
-- [ ] Add an `admins/{uid}` check in UserContext (`isAdmin`)
-- [ ] Lazy-load the `/admin` route in terminal style: open reports (reported handle → email/uid via `handles` + `users`), ban/unban, resolve, suggestions list. Non-admins are redirected
-- [ ] Component test for the admin gate. Rules tests already cover data access
-- [ ] Verify: manual run on the emulators: admin bans a user, and the banned user's next send is denied and shows the toast
+- [x] Add an `admins/{uid}` check in UserContext (`isAdmin`)
+- [x] Lazy-load the `/admin` route in terminal style: open reports (reported handle → email/uid via `handles` + `users`), ban/unban, resolve, suggestions list. Non-admins are redirected
+- [x] Component test for the admin gate. Rules tests already cover data access
+- [x] Verify: manual run on the emulators: admin bans a user, and the banned user's next send is denied and shows the toast
 
 ### M6: Dependency upgrades
 - [ ] Clear `npm audit` high/critical findings
@@ -74,6 +74,8 @@ _Claude Code keeps this file updated. Read it first in every session._
 - 2026-12-20 M3: Rewrote `firestore.rules` (helpers `isUpng`, `isAdmin`, `notBanned`, `userDoc`, `holdsHandle`, `stampedAfter`). Deleted `tests/rules/pending.ts`; no `.fails`/skip left. Added tests: privacy sweep (all collections as a non-admin, after real client flows), handle-mapping expiry bounds, old-shape profile must rotate before posting, message expiry a year out, and `tests/unit/rules-sync.test.ts` (rules handle regex == generator word lists). Verified `npm run test:rules`: 8 files, 157 passed. Mutation check: making `users` readable by all fails both the P1 exploit test and the privacy sweep.
 - 2026-12-20 M4: Client on the new schema. `src/utils/payloads.ts` (pure builders), `src/lib/writes.ts` (batched writes), `claimFreshHandle` (retry on collision, never re-draws the current handle), `writeErrors` (permission-denied → re-read own profile → banned: sign out with message; else rate-limit/invalid toast). Session key bumped to `chatspace-session-v2`. Own messages by handle. Client cooldown 2.5 s. Tests: 53 unit (payloads have no uid, handle retry, parser payloads carry only typed input) + `tests/rules/client-writes.test.ts` (the real write functions under the real rules: 162 rules tests pass). Lint, typecheck, build pass.
 - 2026-12-20 M4 manual smoke (emulators + `VITE_USE_EMULATORS=1 npm run dev`, driven by Playwright): sign-in as two UPNG users ✓, send → other user receives, own message marked "you" ✓, stored message fields = `expiresAt,handle,text,timestamp,type` ✓, `/poll` → card on both ✓, tap Yes / `/vote no` ✓, double vote → "You already voted" ✓, voters are 64-hex tokens ✓, `/report @handle` → report stores handles only ✓, Exit + re-login rotates the handle and the new handle can post ✓, gmail.com account → "Access denied" ✓, no uid/email in any message or poll ✓. Caveat: the Google sign-in popup loads `apis.google.com`, which this sandbox's network blocks, so the script signs in with `signInWithCredential` plus an emulator Google credential on the app's own `auth` instance. Everything after the popup is the real app flow.
+- 2026-12-20 M5: `isAdmin` read in parallel with the profile at login. `AdminGate` redirects before the lazy `Admin` chunk renders. `/admin` lists open reports (handle → `handles` → `users`: email, uid, banned, "mapping expired"), Ban/Unban, Resolve, and suggestions; data is fetched on demand (Refresh), not streamed, to save Spark reads. The admin chunk (1.8 KB gz) is excluded from the PWA precache so regular users never download it. "Admin" link in the topbar for admins only. Tests: AdminGate component test (signed-out → /login, non-admin → /terminal, chunk loader never called; admin → console) and `tests/rules/admin-console.test.ts` (the console's real data calls: allowed for admin, all refused for a non-admin). 56 unit, 164 rules tests pass.
+- 2026-12-20 M5 manual smoke (emulators + dev server, Playwright): bob reports alice's handle ✓; bob → /admin lands on /terminal, 0 requests for the admin chunk, no Admin link ✓; staff user made admin by creating `admins/{uid}` by hand ✓; admin sees the report resolved to alice's email + uid ✓; Ban ✓; alice's next send is refused, she's signed out with "Access denied — this account has been suspended." and the message isn't stored ✓; alice can't sign back in ✓; Unban + Resolve → open reports empty, status `resolved` ✓. Fixed two layout nits found in the screenshots (console anchored to the bottom like the chat feed; underlined router links).
 
 ## Decisions
 <!-- Non-obvious choices made during the run, each with a one-line reason. -->
