@@ -3,7 +3,7 @@
 _Claude Code keeps this file updated. Read it first in every session._
 
 ## Status
-**Current milestone:** M4
+**Current milestone:** M5
 **Last updated:** 2026-12-20
 **Branch:** `claude/security-hardening-2026-12`
 **Blockers / questions for the user:** none
@@ -35,10 +35,10 @@ _Claude Code keeps this file updated. Read it first in every session._
 - [x] Verify: `npm run test:rules`
 
 ### M4: Client changes for the new schema
-- [ ] UserContext: create and rotate the handle with the `handles` mapping (batched), retry on collision, read the ban state from its own doc
-- [ ] Terminal: batched send with `lastPostAt`, no uid on messages, own-message detection by handle, `/report` by handle, poll create and vote with the new voter token, friendly toasts for permission-denied, rate-limit and banned cases
-- [ ] Unit test the payload builders, for example that a message payload has no `uid`
-- [ ] Verify: lint, typecheck, test, build. Then a manual run on the emulators: sign in, send, poll, vote, report, re-login rotates the handle
+- [x] UserContext: create and rotate the handle with the `handles` mapping (batched), retry on collision, read the ban state from its own doc
+- [x] Terminal: batched send with `lastPostAt`, no uid on messages, own-message detection by handle, `/report` by handle, poll create and vote with the new voter token, friendly toasts for permission-denied, rate-limit and banned cases
+- [x] Unit test the payload builders, for example that a message payload has no `uid`
+- [x] Verify: lint, typecheck, test, build. Then a manual run on the emulators: sign in, send, poll, vote, report, re-login rotates the handle
 
 ### M5: Admin view
 - [ ] Add an `admins/{uid}` check in UserContext (`isAdmin`)
@@ -72,6 +72,8 @@ _Claude Code keeps this file updated. Read it first in every session._
 - 2026-12-20 M1: ESLint 10 flat config (typescript-eslint, react-hooks 7, react-refresh) + Prettier (matches the existing no-semicolon style). Fixed 5 errors without behaviour change: set-state-in-effect in Composer/Login (state adjusted during render / lazy init), impure `Date.now()` in render, `any` in `CommandResult` (now a typed union), unused arg in functions. Two react-refresh warnings suppressed with a comment (hooks beside their providers). Extracted `generateHandle` to `src/utils/handle.ts`. 33 unit tests (commandParser, identity, handle). Verified lint, typecheck, test, build.
 - 2026-12-20 M2: 151 rules tests in `tests/rules/` (helpers for UPNG/outsider/unverified/look-alike/anon, banned user, admin, old-shape profile). `holes.test.ts` reproduces each review problem P1–P9 exactly as an exploit against the old rules: all 12 exploits succeed today (run as `.fails`). Against the old rules: 95 pass, 56 expected failures listed in `tests/rules/pending.ts`. Expected-failure deny tests: P1×4, P2×2, P3×6, P4×1, P5×2, P6×3, P7×5, P8×2, P9×6, plus 2 for new requirements (reports must not carry `reporterUid`; a profile needs its handle mapping). The remaining 26 expected failures are allow tests for the new schema (uid-free messages, batched rate-limit stamp, handle mappings, voter tokens, admin access). Many new-schema deny tests already pass on the old rules only by accident, which is why `holes.test.ts` exists.
 - 2026-12-20 M3: Rewrote `firestore.rules` (helpers `isUpng`, `isAdmin`, `notBanned`, `userDoc`, `holdsHandle`, `stampedAfter`). Deleted `tests/rules/pending.ts`; no `.fails`/skip left. Added tests: privacy sweep (all collections as a non-admin, after real client flows), handle-mapping expiry bounds, old-shape profile must rotate before posting, message expiry a year out, and `tests/unit/rules-sync.test.ts` (rules handle regex == generator word lists). Verified `npm run test:rules`: 8 files, 157 passed. Mutation check: making `users` readable by all fails both the P1 exploit test and the privacy sweep.
+- 2026-12-20 M4: Client on the new schema. `src/utils/payloads.ts` (pure builders), `src/lib/writes.ts` (batched writes), `claimFreshHandle` (retry on collision, never re-draws the current handle), `writeErrors` (permission-denied → re-read own profile → banned: sign out with message; else rate-limit/invalid toast). Session key bumped to `chatspace-session-v2`. Own messages by handle. Client cooldown 2.5 s. Tests: 53 unit (payloads have no uid, handle retry, parser payloads carry only typed input) + `tests/rules/client-writes.test.ts` (the real write functions under the real rules: 162 rules tests pass). Lint, typecheck, build pass.
+- 2026-12-20 M4 manual smoke (emulators + `VITE_USE_EMULATORS=1 npm run dev`, driven by Playwright): sign-in as two UPNG users ✓, send → other user receives, own message marked "you" ✓, stored message fields = `expiresAt,handle,text,timestamp,type` ✓, `/poll` → card on both ✓, tap Yes / `/vote no` ✓, double vote → "You already voted" ✓, voters are 64-hex tokens ✓, `/report @handle` → report stores handles only ✓, Exit + re-login rotates the handle and the new handle can post ✓, gmail.com account → "Access denied" ✓, no uid/email in any message or poll ✓. Caveat: the Google sign-in popup loads `apis.google.com`, which this sandbox's network blocks, so the script signs in with `signInWithCredential` plus an emulator Google credential on the app's own `auth` instance. Everything after the popup is the real app flow.
 
 ## Decisions
 <!-- Non-obvious choices made during the run, each with a one-line reason. -->
@@ -88,4 +90,5 @@ _Claude Code keeps this file updated. Read it first in every session._
 - Old-shape profiles (no mapping) can still log in and update `lastSeen`/`handle`, but can't post until their handle is mapped. The new client stores its session marker under a new key, so the first load after the update always rotates the handle, which writes the mapping. The migration script also backfills mappings.
 - No TTL in `firestore.indexes.json`: TTL policies are set once in the console or with gcloud (DEPLOYMENT.md), and the deploy workflow keeps deploying only hosting and rules. This avoids an index deploy that could prompt to delete console-made indexes.
 - Accepted risk: a scripted UPNG account could rotate handles quickly to hold many of the 19,440 possible handles for up to 8 days. Each mapping records its uid, so an admin can ban the account and delete its mappings. A rotation cooldown would also block a user who exits and logs straight back in to get a new identity.
+- Client send cooldown is 2.5 s (was 2 s). The server needs more than 2 s between commits, and the client measures from the click, so the extra 0.5 s absorbs network jitter. Rejected sends still get a clear "Too fast" toast.
 - Rules tests use the project id `demo-upng-chatspace`. The `demo-` prefix makes the emulators refuse to reach any real Google service.
