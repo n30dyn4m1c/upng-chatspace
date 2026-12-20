@@ -24,18 +24,9 @@ function AppRoutes() {
   return (
     <BrowserRouter>
       <Routes>
-        <Route
-          path="/login"
-          element={user ? <Navigate to="/terminal" replace /> : <Login />}
-        />
-        <Route
-          path="/terminal"
-          element={user ? <Terminal /> : <Navigate to="/login" replace />}
-        />
-        <Route
-          path="*"
-          element={<Navigate to={user ? '/terminal' : '/login'} replace />}
-        />
+        <Route path="/login" element={user ? <Navigate to="/terminal" replace /> : <Login />} />
+        <Route path="/terminal" element={user ? <Terminal /> : <Navigate to="/login" replace />} />
+        <Route path="*" element={<Navigate to={user ? '/terminal' : '/login'} replace />} />
       </Routes>
     </BrowserRouter>
   )

@@ -13,5 +13,11 @@
     "noUnusedLocals": true,
     "noUnusedParameters": true
   },
-  "include": ["vite.config.ts", "vitest.config.ts", "vitest.rules.config.ts", "tests/rules", "scripts"]
+  "include": [
+    "vite.config.ts",
+    "vitest.config.ts",
+    "vitest.rules.config.ts",
+    "tests/rules",
+    "scripts"
+  ]
 }

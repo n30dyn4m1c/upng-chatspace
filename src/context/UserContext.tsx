@@ -1,13 +1,8 @@
 import { createContext, useContext, useEffect, useState, ReactNode } from 'react'
 import { onAuthStateChanged, signOut } from 'firebase/auth'
-import {
-  doc,
-  getDoc,
-  setDoc,
-  updateDoc,
-  serverTimestamp
-} from 'firebase/firestore'
+import { doc, getDoc, setDoc, updateDoc, serverTimestamp } from 'firebase/firestore'
 import { auth, db } from '../firebase'
+import { generateHandle } from '../utils/handle'
 
 export interface UserInfo {
   uid: string
@@ -22,28 +17,12 @@ interface UserContextValue {
   clearError: () => void
 }
 
-const ADJECTIVES = [
-  'Silent', 'Swift', 'Ghost', 'Feral', 'Lone', 'Dark', 'Wild', 'Hidden', 'Quiet', 'Bright',
-  'Neon', 'Static', 'Rogue', 'Echo', 'Midnight', 'Electric', 'Solar', 'Shadow'
-]
-const ANIMALS = [
-  'Kapul', 'Muruk', 'Magani', 'Pisin', 'Torosel', 'Rokrok', 'Kindam', 'Pukpuk', 'Sinek',
-  'Kumul', 'Guria', 'Taragau'
-]
-
 // Marks the current browser session — cleared on [EXIT] so every fresh
 // login gets a brand-new identity, while a mid-chat page refresh keeps it.
 export const SESSION_KEY = 'chatspace-session'
 
 // Any address on upng.ac.pg or a subdomain (student.upng.ac.pg, staff.upng.ac.pg, ...)
 const DOMAIN_PATTERN = /@([a-z0-9-]+\.)*upng\.ac\.pg$/
-
-function generateHandle(): string {
-  const adj    = ADJECTIVES[Math.floor(Math.random() * ADJECTIVES.length)]
-  const animal = ANIMALS[Math.floor(Math.random() * ANIMALS.length)]
-  const num    = Math.floor(Math.random() * 90) + 10
-  return `${adj}_${animal}_${num}`
-}
 
 const UserContext = createContext<UserContextValue>({
   user: null,
@@ -53,9 +32,9 @@ const UserContext = createContext<UserContextValue>({
 })
 
 export function UserProvider({ children }: { children: ReactNode }) {
-  const [user, setUser]       = useState<UserInfo | null>(null)
+  const [user, setUser] = useState<UserInfo | null>(null)
   const [loading, setLoading] = useState(true)
-  const [error, setError]     = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
     // Safety: if onAuthStateChanged never fires, stop loading after 4s
@@ -85,7 +64,7 @@ export function UserProvider({ children }: { children: ReactNode }) {
 
       try {
         const userRef = doc(db, 'users', firebaseUser.uid)
-        const snap    = await getDoc(userRef)
+        const snap = await getDoc(userRef)
 
         if (snap.exists()) {
           const data = snap.data()
@@ -128,8 +107,8 @@ export function UserProvider({ children }: { children: ReactNode }) {
             handle,
             email,
             createdAt: serverTimestamp(),
-            lastSeen:  serverTimestamp(),
-            banned:    false
+            lastSeen: serverTimestamp(),
+            banned: false
           })
           sessionStorage.setItem(SESSION_KEY, '1')
           setError(null)
@@ -157,5 +136,7 @@ export function UserProvider({ children }: { children: ReactNode }) {
   )
 }
 
+// The hook lives beside its provider on purpose; fast refresh just reloads this file.
+// eslint-disable-next-line react-refresh/only-export-components
 export const useUser = () => useContext(UserContext)
 export default UserContext

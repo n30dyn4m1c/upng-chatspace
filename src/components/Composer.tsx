@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { matchCommands, COMMANDS } from '../utils/commandParser'
 
 interface Props {
@@ -38,9 +38,13 @@ export default function Composer({ maxChars, cooldownMs, onSubmit }: Props) {
   const matches = useMemo(() => (token ? matchCommands(token) : []), [token])
   const paletteOpen = !dismissed && matches.length > 0
 
-  useEffect(() => {
+  // A new command token resets the palette highlight. Adjusting state while
+  // rendering (rather than in an effect) avoids an extra render pass.
+  const [prevToken, setPrevToken] = useState(token)
+  if (token !== prevToken) {
+    setPrevToken(token)
     setSelected(0)
-  }, [token])
+  }
 
   const trimmed = value.trim()
   const cooling = cooldownMs > 0

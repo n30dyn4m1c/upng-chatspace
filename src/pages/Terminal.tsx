@@ -62,14 +62,12 @@ export default function Terminal() {
   const [messages, setMessages] = useState<FeedMessage[]>([])
   const [notes, setNotes] = useState<Note[]>([])
   const [activePoll, setActivePoll] = useState<ActivePoll | null>(null)
-  const [now, setNow] = useState(Date.now())
+  const [now, setNow] = useState(() => Date.now())
   const [countdownMs, setCountdownMs] = useState<number | null>(null)
   const [cooldownMs, setCooldownMs] = useState(0)
   const [online, setOnline] = useState(true)
   const [unread, setUnread] = useState(0)
-  const [showReveal, setShowReveal] = useState(
-    () => sessionStorage.getItem(REVEAL_KEY) === null
-  )
+  const [showReveal, setShowReveal] = useState(() => sessionStorage.getItem(REVEAL_KEY) === null)
 
   const feedRef = useRef<HTMLDivElement>(null)
   const bottomRef = useRef<HTMLDivElement>(null)
@@ -358,10 +356,10 @@ export default function Terminal() {
       // Reference output (help, whoami) belongs in the transcript where it can
       // be scrolled back to; validation errors are transient, so they toast.
       if (result.type === 'local' || result.type === 'error') {
-        if (Array.isArray(result.payload?.lines)) {
-          result.payload.lines.forEach((line: string) => pushNote(line))
+        if ('lines' in result.payload) {
+          result.payload.lines.forEach((line) => pushNote(line))
         } else {
-          toast(result.payload?.text ?? 'Command failed', 'error')
+          toast(result.payload.text, 'error')
         }
         return
       }
@@ -510,8 +508,8 @@ export default function Terminal() {
                   </div>
                   <h2>The channel is quiet</h2>
                   <p>
-                    Be the first signal. Nobody knows it&apos;s you, and in
-                    thirty minutes there&apos;s no trace it happened.
+                    Be the first signal. Nobody knows it&apos;s you, and in thirty minutes
+                    there&apos;s no trace it happened.
                   </p>
                 </div>
               ) : (

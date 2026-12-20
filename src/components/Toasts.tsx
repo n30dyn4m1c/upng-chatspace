@@ -70,4 +70,6 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   )
 }
 
+// The hook lives beside its provider on purpose; fast refresh just reloads this file.
+// eslint-disable-next-line react-refresh/only-export-components
 export const useToast = () => useContext(ToastContext)

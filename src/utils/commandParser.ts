@@ -1,8 +1,30 @@
-export type CommandResult = {
-  type: 'firestore' | 'local' | 'error'
-  action: string
-  payload?: any
-}
+/** What a parsed command asks the caller to do. */
+export type CommandResult =
+  | { type: 'local'; action: 'help' | 'whoami'; payload: { lines: string[] } }
+  | { type: 'local'; action: 'error'; payload: { text: string } }
+  | { type: 'error'; action: 'unknown'; payload: { text: string } }
+  | {
+      type: 'firestore'
+      action: 'report'
+      payload: {
+        reporterUid: string
+        reporterHandle: string
+        targetHandle: string
+        resolved: boolean
+        messageSnapshot: null
+      }
+    }
+  | {
+      type: 'firestore'
+      action: 'poll'
+      payload: { question: string; creatorUid: string; creatorHandle: string }
+    }
+  | { type: 'firestore'; action: 'vote'; payload: { choice: 'yes' | 'no'; voterUid: string } }
+  | {
+      type: 'firestore'
+      action: 'suggest'
+      payload: { text: string; submitterUid: string; submitterHandle: string }
+    }
 
 interface CommandContext {
   uid: string
