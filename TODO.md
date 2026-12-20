@@ -3,7 +3,7 @@
 _Claude Code keeps this file updated. Read it first in every session._
 
 ## Status
-**Current milestone:** M6
+**Current milestone:** M7
 **Last updated:** 2026-12-20
 **Branch:** `claude/security-hardening-2026-12`
 **Blockers / questions for the user:** none
@@ -47,11 +47,11 @@ _Claude Code keeps this file updated. Read it first in every session._
 - [x] Verify: manual run on the emulators: admin bans a user, and the banned user's next send is denied and shows the toast
 
 ### M6: Dependency upgrades
-- [ ] Clear `npm audit` high/critical findings
-- [ ] Upgrade Firebase JS SDK, Vite, plugin-react and vite-plugin-pwa to current stable. Check that the PWA build still excludes `/__/` and the chunks still split
-- [ ] Try React 19 and React Router 7. Keep them or revert (record the reason in Decisions)
-- [ ] `functions/`: firebase-functions v2, firebase-admin latest, Node 22. Adapt the flood check to the `handles`/`lastPostAt` schema. Keep it undeployed
-- [ ] Verify: the full check suite, `cd functions && npm run build`, and bundle size compared with the M0 baseline (log it)
+- [x] Clear `npm audit` high/critical findings
+- [x] Upgrade Firebase JS SDK, Vite, plugin-react and vite-plugin-pwa to current stable. Check that the PWA build still excludes `/__/` and the chunks still split
+- [x] Try React 19 and React Router 7. Keep them or revert (record the reason in Decisions)
+- [x] `functions/`: firebase-functions v2, firebase-admin latest, Node 22. Adapt the flood check to the `handles`/`lastPostAt` schema. Keep it undeployed
+- [x] Verify: the full check suite, `cd functions && npm run build`, and bundle size compared with the M0 baseline (log it)
 
 ### M7: CI
 - [ ] `.github/workflows/ci.yml` on PR and push: setup-node 20, setup-java 21, `npm ci`, lint, typecheck, test, test:rules, build, functions build
@@ -76,6 +76,8 @@ _Claude Code keeps this file updated. Read it first in every session._
 - 2026-12-20 M4 manual smoke (emulators + `VITE_USE_EMULATORS=1 npm run dev`, driven by Playwright): sign-in as two UPNG users ✓, send → other user receives, own message marked "you" ✓, stored message fields = `expiresAt,handle,text,timestamp,type` ✓, `/poll` → card on both ✓, tap Yes / `/vote no` ✓, double vote → "You already voted" ✓, voters are 64-hex tokens ✓, `/report @handle` → report stores handles only ✓, Exit + re-login rotates the handle and the new handle can post ✓, gmail.com account → "Access denied" ✓, no uid/email in any message or poll ✓. Caveat: the Google sign-in popup loads `apis.google.com`, which this sandbox's network blocks, so the script signs in with `signInWithCredential` plus an emulator Google credential on the app's own `auth` instance. Everything after the popup is the real app flow.
 - 2026-12-20 M5: `isAdmin` read in parallel with the profile at login. `AdminGate` redirects before the lazy `Admin` chunk renders. `/admin` lists open reports (handle → `handles` → `users`: email, uid, banned, "mapping expired"), Ban/Unban, Resolve, and suggestions; data is fetched on demand (Refresh), not streamed, to save Spark reads. The admin chunk (1.8 KB gz) is excluded from the PWA precache so regular users never download it. "Admin" link in the topbar for admins only. Tests: AdminGate component test (signed-out → /login, non-admin → /terminal, chunk loader never called; admin → console) and `tests/rules/admin-console.test.ts` (the console's real data calls: allowed for admin, all refused for a non-admin). 56 unit, 164 rules tests pass.
 - 2026-12-20 M5 manual smoke (emulators + dev server, Playwright): bob reports alice's handle ✓; bob → /admin lands on /terminal, 0 requests for the admin chunk, no Admin link ✓; staff user made admin by creating `admins/{uid}` by hand ✓; admin sees the report resolved to alice's email + uid ✓; Ban ✓; alice's next send is refused, she's signed out with "Access denied — this account has been suspended." and the message isn't stored ✓; alice can't sign back in ✓; Unban + Resolve → open reports empty, status `resolved` ✓. Fixed two layout nits found in the screenshots (console anchored to the bottom like the chat feed; underlined router links).
+- 2026-12-20 M6: `npm audit --omit=dev`: 0 vulnerabilities. Full `npm audit`: 0 critical, 0 high, 15 moderate (all in dev tooling: firebase-tools, vite-plugin-pwa/workbox build chain). React Router 6 → 7.18 (needed for the audit), React 19 tried and reverted (see Decisions). functions: firebase-functions 7.4 (v2 API: `onSchedule`, `onDocumentCreated`), firebase-admin 14.7, Node 22, TS `nodenext`; flood check resolves the author via `handles/{handle}`; composite index (handle, timestamp) added. functions audit: 1 moderate. Full suite passed: lint, typecheck, test (56), test:rules (164), build, functions build. Both smoke scripts (M4 + M5) re-run on the upgraded stack: all steps pass. The production bundle built with the emulator flag loads with no console errors.
+- 2026-12-20 M6 bundle (gzip): baseline JS 168.8 KB (firebase 106.16 + react 52.25 + app 10.40) → now 187.0 KB (firebase 116.75 + react 58.41 + app 11.45 + runtime 0.35), +18.2 KB (+10.8%). The admin chunk (1.77 KB) is lazy and not precached. Breakdown of the growth: Firebase 10 → 12 +10.6, React Router 7 +6.2, new client code (writes, handle claiming, voter token) +1.0. Without the `re2js` stub, Firebase 12 would have been 163.2 KB (+57). PWA precache 647.9 → 618.2 KiB.
 
 ## Decisions
 <!-- Non-obvious choices made during the run, each with a one-line reason. -->
@@ -93,4 +95,8 @@ _Claude Code keeps this file updated. Read it first in every session._
 - No TTL in `firestore.indexes.json`: TTL policies are set once in the console or with gcloud (DEPLOYMENT.md), and the deploy workflow keeps deploying only hosting and rules. This avoids an index deploy that could prompt to delete console-made indexes.
 - Accepted risk: a scripted UPNG account could rotate handles quickly to hold many of the 19,440 possible handles for up to 8 days. Each mapping records its uid, so an admin can ban the account and delete its mappings. A rotation cooldown would also block a user who exits and logs straight back in to get a new identity.
 - Client send cooldown is 2.5 s (was 2 s). The server needs more than 2 s between commits, and the client measures from the click, so the extra 0.5 s absorbs network jitter. Rejected sends still get a clear "Too fast" toast.
+- React stays on 18.3: React 19 worked with no code changes, but it adds 23 KB gzipped to the react chunk (52 → 75 KB) and nothing in the app uses React 19 features. For low-bandwidth campus phones that isn't worth it. Revisit when a feature needs it.
+- React Router 7 (7.18) is kept on React 18: every 6.x release has high-severity advisories with no 6.x fix. It costs 6 KB gzipped. Imports still use `react-router-dom`, which v7 keeps as a re-export, so no code changed. (Router 8 exists but needs React 19.)
+- `overrides`: `@grpc/grpc-js` ^1.14.7 under `@firebase/firestore` (Firestore 12 pins ~1.9, which has high advisories; grpc is only used on Node, never in the browser bundle; the rules tests run exactly that Node path), and `tar` ^8.1.10 under `firebase-tools` (all of tar 7.x is affected; firebase-tools 16 uses tar 8 the same way, and the emulator suites run fine with it). Drop both overrides when moving to Firebase 13 / firebase-tools 16 (Node 24 / Java 25).
+- `re2js` aliased to a throwing stub in Vite builds (`src/stubs/re2js.ts`): Firestore 12 bundles it only for Pipelines regex expressions (`like`, `regexContains`, `regexMatch`), calls it inside try/catch, and this app never uses Pipelines. This saves 46 KB gzipped. Tests run in Node with the real package. Remove the alias if the app ever uses Pipelines.
 - Rules tests use the project id `demo-upng-chatspace`. The `demo-` prefix makes the emulators refuse to reach any real Google service.
