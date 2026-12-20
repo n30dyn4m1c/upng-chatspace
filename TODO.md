@@ -3,7 +3,7 @@
 _Claude Code keeps this file updated. Read it first in every session._
 
 ## Status
-**Current milestone:** M3
+**Current milestone:** M4
 **Last updated:** 2026-12-20
 **Branch:** `claude/security-hardening-2026-12`
 **Blockers / questions for the user:** none
@@ -29,10 +29,10 @@ _Claude Code keeps this file updated. Read it first in every session._
 - [x] Verify: the suite runs, and the expected failures are exactly problems 1–9
 
 ### M3: New schema and rules
-- [ ] Rewrite `firestore.rules`: helper functions (`isUpng()`, `isAdmin()`, `notBanned()`, `userDoc()`), private `users`, `handles` (admin read, owner create/rotate with a collision guard), `admins` (no client writes), uid-free `messages` with handle check plus a `lastPostAt` batch rate limit, strict polls with per-poll voter tokens, reports/suggestions with status and admin access
-- [ ] Old-shape `users` docs stay readable and updatable by their owners (no lockout)
-- [ ] All M2 tests pass with no `.fails` or skip markers left. Add tests for: rate limit, handle collision, admin powers, field whitelists, expiry bounds
-- [ ] Verify: `npm run test:rules`
+- [x] Rewrite `firestore.rules`: helper functions (`isUpng()`, `isAdmin()`, `notBanned()`, `userDoc()`), private `users`, `handles` (admin read, owner create/rotate with a collision guard), `admins` (no client writes), uid-free `messages` with handle check plus a `lastPostAt` batch rate limit, strict polls with per-poll voter tokens, reports/suggestions with status and admin access
+- [x] Old-shape `users` docs stay readable and updatable by their owners (no lockout)
+- [x] All M2 tests pass with no `.fails` or skip markers left. Add tests for: rate limit, handle collision, admin powers, field whitelists, expiry bounds
+- [x] Verify: `npm run test:rules`
 
 ### M4: Client changes for the new schema
 - [ ] UserContext: create and rotate the handle with the `handles` mapping (batched), retry on collision, read the ban state from its own doc
@@ -71,6 +71,7 @@ _Claude Code keeps this file updated. Read it first in every session._
 - 2026-12-20 M0: Upgraded Firebase 10→12, Vite 5→8, plugin-react 4→6, vite-plugin-pwa 0.20→2.0 early (see Decisions). Ported `manualChunks` to rolldown `codeSplitting.groups`; firebase/react chunks still split, `/__/` denylist still in `sw.js`. Added firebase-tools 15.40, emulator config, `firestore.indexes.json`, `VITE_USE_EMULATORS`, scripts, vitest configs. Verified `firebase emulators:exec --only firestore "echo ok"` and `npm run typecheck`.
 - 2026-12-20 M1: ESLint 10 flat config (typescript-eslint, react-hooks 7, react-refresh) + Prettier (matches the existing no-semicolon style). Fixed 5 errors without behaviour change: set-state-in-effect in Composer/Login (state adjusted during render / lazy init), impure `Date.now()` in render, `any` in `CommandResult` (now a typed union), unused arg in functions. Two react-refresh warnings suppressed with a comment (hooks beside their providers). Extracted `generateHandle` to `src/utils/handle.ts`. 33 unit tests (commandParser, identity, handle). Verified lint, typecheck, test, build.
 - 2026-12-20 M2: 151 rules tests in `tests/rules/` (helpers for UPNG/outsider/unverified/look-alike/anon, banned user, admin, old-shape profile). `holes.test.ts` reproduces each review problem P1–P9 exactly as an exploit against the old rules: all 12 exploits succeed today (run as `.fails`). Against the old rules: 95 pass, 56 expected failures listed in `tests/rules/pending.ts`. Expected-failure deny tests: P1×4, P2×2, P3×6, P4×1, P5×2, P6×3, P7×5, P8×2, P9×6, plus 2 for new requirements (reports must not carry `reporterUid`; a profile needs its handle mapping). The remaining 26 expected failures are allow tests for the new schema (uid-free messages, batched rate-limit stamp, handle mappings, voter tokens, admin access). Many new-schema deny tests already pass on the old rules only by accident, which is why `holes.test.ts` exists.
+- 2026-12-20 M3: Rewrote `firestore.rules` (helpers `isUpng`, `isAdmin`, `notBanned`, `userDoc`, `holdsHandle`, `stampedAfter`). Deleted `tests/rules/pending.ts`; no `.fails`/skip left. Added tests: privacy sweep (all collections as a non-admin, after real client flows), handle-mapping expiry bounds, old-shape profile must rotate before posting, message expiry a year out, and `tests/unit/rules-sync.test.ts` (rules handle regex == generator word lists). Verified `npm run test:rules`: 8 files, 157 passed. Mutation check: making `users` readable by all fails both the P1 exploit test and the privacy sweep.
 
 ## Decisions
 <!-- Non-obvious choices made during the run, each with a one-line reason. -->
@@ -84,4 +85,7 @@ _Claude Code keeps this file updated. Read it first in every session._
 - Poll voter token = hex SHA-256 of `uid + "/" + pollId`, recomputed in rules with `hashing.sha256`, so a client can only add its own token. Tokens differ per poll, so votes can't be linked across polls without knowing the uid, and uids are no longer in any doc a normal user can read. Admins (who can see uids) could link votes; this is accepted.
 - `handles/{handle}` = `{uid, createdAt, expiresAt}`, admin-read only. `expiresAt` is 7 days ahead (rules accept 1–8 days), long enough for moderators to act on a report. Another user can take a handle once its mapping has expired. Posting needs both `users.handle == handle` and `handles/{handle}.uid == caller`, so two people can never post under one live handle.
 - Handles must come from the generator's word lists (checked in rules), so nobody can pick names like `System_Notice_00` or `Admin_…`.
+- Old-shape profiles (no mapping) can still log in and update `lastSeen`/`handle`, but can't post until their handle is mapped. The new client stores its session marker under a new key, so the first load after the update always rotates the handle, which writes the mapping. The migration script also backfills mappings.
+- No TTL in `firestore.indexes.json`: TTL policies are set once in the console or with gcloud (DEPLOYMENT.md), and the deploy workflow keeps deploying only hosting and rules. This avoids an index deploy that could prompt to delete console-made indexes.
+- Accepted risk: a scripted UPNG account could rotate handles quickly to hold many of the 19,440 possible handles for up to 8 days. Each mapping records its uid, so an admin can ban the account and delete its mappings. A rotation cooldown would also block a user who exits and logs straight back in to get a new identity.
 - Rules tests use the project id `demo-upng-chatspace`. The `demo-` prefix makes the emulators refuse to reach any real Google service.

@@ -18,6 +18,7 @@
     "vitest.config.ts",
     "vitest.rules.config.ts",
     "tests/rules",
+    "tests/unit",
     "scripts"
   ]
 }

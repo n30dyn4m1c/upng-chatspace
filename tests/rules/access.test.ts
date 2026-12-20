@@ -2,8 +2,7 @@
  * Problem 3: the UPNG-only promise is enforced by the server, for every
  * collection, for reads and writes alike.
  */
-import { afterAll, beforeAll, beforeEach, describe } from 'vitest'
-import { it } from './pending'
+import { afterAll, beforeAll, beforeEach, describe, it } from 'vitest'
 import {
   assertFails,
   assertSucceeds,

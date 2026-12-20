@@ -3,8 +3,7 @@
  * admin-only (problem 1) and must stop two people holding one live handle
  * (problem 5).
  */
-import { afterAll, beforeAll, beforeEach, describe } from 'vitest'
-import { it } from './pending'
+import { afterAll, beforeAll, beforeEach, describe, it } from 'vitest'
 import {
   assertFails,
   assertSucceeds,
@@ -91,6 +90,13 @@ describe('handles/{handle}', () => {
       claimHandle(fs(upng(env, 'alice')), 'alice', 'Swift_Pisin_31', {
         expiresAt: ahead(90 * 24 * HOUR)
       })
+    )
+  })
+
+  it('[P5 deny] a mapping must outlive the messages posted under it (>= 1 day)', async () => {
+    await seedUser(env, 'alice')
+    await assertFails(
+      claimHandle(fs(upng(env, 'alice')), 'alice', 'Swift_Pisin_31', { expiresAt: ahead(HOUR) })
     )
   })
 

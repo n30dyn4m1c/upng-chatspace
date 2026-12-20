@@ -2,8 +2,7 @@
  * Reports and suggestions: any UPNG user can file one under their own handle;
  * only admins can read and triage them (problem 10). Neither stores a uid.
  */
-import { afterAll, beforeAll, beforeEach, describe } from 'vitest'
-import { it } from './pending'
+import { afterAll, beforeAll, beforeEach, describe, it } from 'vitest'
 import {
   assertFails,
   assertSucceeds,

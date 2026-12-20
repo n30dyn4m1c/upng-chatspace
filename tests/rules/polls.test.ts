@@ -2,8 +2,7 @@
  * Problem 7: polls start clean, can't be stuffed or tampered with, and keep
  * voters unlinkable across polls. Poll creation is rate-limited (problem 8).
  */
-import { afterAll, beforeAll, beforeEach, describe, expect } from 'vitest'
-import { it } from './pending'
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import {
   assertFails,
   assertSucceeds,

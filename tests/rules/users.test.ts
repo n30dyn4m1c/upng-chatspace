@@ -2,8 +2,7 @@
  * Problems 1 and 9: profiles are private, and their owner can't rewrite the
  * fields that identify or restrict them.
  */
-import { afterAll, beforeAll, beforeEach, describe } from 'vitest'
-import { it } from './pending'
+import { afterAll, beforeAll, beforeEach, describe, it } from 'vitest'
 import {
   assertFails,
   assertSucceeds,

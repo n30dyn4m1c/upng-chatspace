@@ -4,7 +4,7 @@ import { defineConfig } from 'vitest/config'
 // emulator, so they have their own config (vitest.rules.config.ts).
 export default defineConfig({
   test: {
-    include: ['src/**/*.test.{ts,tsx}'],
+    include: ['src/**/*.test.{ts,tsx}', 'tests/unit/**/*.test.ts'],
     environment: 'jsdom',
     setupFiles: ['src/test/setup.ts']
   }

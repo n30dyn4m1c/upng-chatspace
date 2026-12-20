@@ -4,7 +4,7 @@
  * config, and the old document shapes (messages and polls carrying uids).
  * Every one of these must be denied.
  */
-import { afterAll, beforeAll, beforeEach, describe } from 'vitest'
+import { afterAll, beforeAll, beforeEach, describe, it } from 'vitest'
 import { assertFails, type RulesTestEnvironment } from '@firebase/rules-unit-testing'
 import {
   addDoc,
@@ -17,7 +17,6 @@ import {
   Timestamp,
   updateDoc
 } from 'firebase/firestore'
-import { it } from './pending'
 import { ago, ahead, fs, HOUR, MIN, outsider, seed, seedUser, setupEnv, upng } from './helpers'
 
 let env: RulesTestEnvironment
@@ -54,9 +53,7 @@ describe('exploits from the review', () => {
   })
 
   it('[P3 deny] exploit: a gmail.com account posts straight through the SDK', async () => {
-    await assertFails(
-      addDoc(collection(fs(outsider(env)), 'messages'), legacyMessage('outsider'))
-    )
+    await assertFails(addDoc(collection(fs(outsider(env)), 'messages'), legacyMessage('outsider')))
   })
 
   it('[P4 deny] exploit: a banned user keeps posting through the SDK', async () => {

@@ -3,8 +3,7 @@
  * under your own live handle by a non-banned UPNG user, are strictly shaped,
  * and are rate-limited by the server.
  */
-import { afterAll, beforeAll, beforeEach, describe, expect } from 'vitest'
-import { it } from './pending'
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import {
   assertFails,
   assertSucceeds,
@@ -25,6 +24,7 @@ import {
 import {
   ago,
   ahead,
+  claimHandle,
   fs,
   HOUR,
   messageData,
@@ -99,6 +99,13 @@ describe('posting a message', () => {
     await assertFails(sendBatch(alice(), 'alice', messageData(H)).commit())
   })
 
+  it('[P5 deny] an old-shape profile (no mapping yet) must rotate before posting', async () => {
+    await seedUser(env, 'alice', { oldShape: true })
+    await assertFails(sendBatch(alice(), 'alice', messageData(H)).commit())
+    await assertSucceeds(claimHandle(alice(), 'alice', 'Swift_Pisin_31'))
+    await assertSucceeds(sendBatch(alice(), 'alice', messageData('Swift_Pisin_31')).commit())
+  })
+
   it("[P5 deny] you can't fake a system notice", async () => {
     await seedUser(env, 'alice')
     await assertFails(sendBatch(alice(), 'alice', messageData(H, { type: 'system' })).commit())
@@ -117,6 +124,7 @@ describe('[P6] message fields are strictly validated', () => {
     ['an expiresAt in the past', { expiresAt: ago(MIN) }],
     ['an expiresAt equal to now or earlier (lower bound)', { expiresAt: Timestamp.fromMillis(0) }],
     ['an expiresAt beyond 35 minutes', { expiresAt: ahead(36 * MIN) }],
+    ['an expiresAt a year out', { expiresAt: ahead(365 * 24 * HOUR) }],
     ['a missing type', { type: undefined }],
     ['an unknown type', { type: 'announcement' }],
     ['a pre-set reported flag', { reported: true }],
