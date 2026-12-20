@@ -12,3 +12,4 @@ workbox-*.js
 *-debug.log
 .firebase-emulator-data
 coverage
+functions/lib
