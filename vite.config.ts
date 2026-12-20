@@ -1,8 +1,15 @@
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import { VitePWA } from 'vite-plugin-pwa'
+import { fileURLToPath } from 'node:url'
 
 export default defineConfig({
+  resolve: {
+    alias: {
+      // Drop Firestore's Pipelines-only regex engine. See src/stubs/re2js.ts.
+      re2js: fileURLToPath(new URL('./src/stubs/re2js.ts', import.meta.url))
+    }
+  },
   server: {
     watch: {
       usePolling: true
