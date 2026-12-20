@@ -61,6 +61,9 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2}'],
+        // The moderation console is fetched on demand by admins only. Keeping
+        // it out of the precache means regular users never download it.
+        globIgnores: ['**/Admin-*.js'],
         // Firebase reserves /__/* on its hosting domains — most importantly
         // /__/auth/handler, which the sign-in popup navigates to. Without this
         // denylist the service worker serves the SPA shell there instead, the

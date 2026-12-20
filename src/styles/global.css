@@ -1569,3 +1569,100 @@ kbd {
     animation: none;
   }
 }
+
+/* --------------------------------------------------------------------------
+   ADMIN — moderation console (lazy chunk, admins only)
+   Same surfaces and type as the feed; ember marks the destructive actions.
+   -------------------------------------------------------------------------- */
+
+.admin {
+  gap: 1.5rem;
+}
+
+.admin-h {
+  margin: 0.5rem 0 0.75rem;
+  font-size: var(--t-small);
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--plasma);
+}
+
+.admin-h span {
+  margin-left: 0.5em;
+  color: var(--ink-mute);
+}
+
+.admin-empty {
+  color: var(--ink-mute);
+  font-size: var(--t-small);
+}
+
+.admin-card {
+  display: grid;
+  gap: 0.5rem;
+  margin-bottom: 0.75rem;
+  padding: 0.75rem 0.9rem;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface-1);
+}
+
+.admin-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.admin-handle {
+  color: var(--ink);
+}
+
+.admin-meta {
+  color: var(--ink-mute);
+  font-size: var(--t-micro);
+}
+
+.admin-row .btn {
+  margin-left: auto;
+}
+
+.admin-id {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 0.75rem;
+  color: var(--ink-soft);
+  font-size: var(--t-small);
+  word-break: break-all;
+}
+
+.admin-id code {
+  color: var(--ink-mute);
+}
+
+.admin-chip {
+  padding: 0 0.45em;
+  border: 1px solid var(--ember-dim);
+  border-radius: 4px;
+  color: var(--ember);
+  font-size: var(--t-micro);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+.admin-chip[data-tone='warn'] {
+  border-color: var(--line-strong);
+  color: var(--solar);
+}
+
+.admin-actions {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.admin-text {
+  margin: 0;
+  color: var(--ink);
+  white-space: pre-wrap;
+}

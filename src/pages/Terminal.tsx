@@ -1,5 +1,6 @@
 import { useState, useRef, useEffect, useCallback, useMemo } from 'react'
 import { signOut } from 'firebase/auth'
+import { Link } from 'react-router-dom'
 import {
   collection,
   query,
@@ -63,7 +64,7 @@ const REVEAL_KEY = 'chatspace-revealed'
 const MAX_NOTES = 30
 
 export default function Terminal() {
-  const { user, checkBanned } = useUser()
+  const { user, isAdmin, checkBanned } = useUser()
   const { toast } = useToast()
 
   const [messages, setMessages] = useState<FeedMessage[]>([])
@@ -490,6 +491,11 @@ export default function Terminal() {
                 <Sigil handle={user.handle} />
                 <b>{user.handle}</b>
               </span>
+            )}
+            {isAdmin && (
+              <Link className="btn btn--ghost" to="/admin">
+                Admin
+              </Link>
             )}
             <button className="btn btn--ghost btn--danger" onClick={handleExit}>
               Exit

@@ -14,6 +14,8 @@ export interface UserInfo {
 
 interface UserContextValue {
   user: UserInfo | null
+  /** True when `admins/{uid}` exists. Rules guard the data either way. */
+  isAdmin: boolean
   loading: boolean
   error: string | null
   clearError: () => void
@@ -37,14 +39,24 @@ const DOMAIN_PATTERN = /@([a-z0-9-]+\.)*upng\.ac\.pg$/
 
 const UserContext = createContext<UserContextValue>({
   user: null,
+  isAdmin: false,
   loading: true,
   error: null,
   clearError: () => {},
   checkBanned: async () => false
 })
 
+async function fetchIsAdmin(uid: string): Promise<boolean> {
+  try {
+    return (await getDoc(doc(db, 'admins', uid))).exists()
+  } catch {
+    return false
+  }
+}
+
 export function UserProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<UserInfo | null>(null)
+  const [isAdmin, setIsAdmin] = useState(false)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
@@ -56,6 +68,8 @@ export function UserProvider({ children }: { children: ReactNode }) {
 
     const unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
       clearTimeout(timeout)
+
+      setIsAdmin(false)
 
       if (!firebaseUser) {
         setUser(null)
@@ -78,7 +92,9 @@ export function UserProvider({ children }: { children: ReactNode }) {
 
       try {
         const userRef = doc(db, 'users', uid)
-        const snap = await getDoc(userRef)
+        // A user may read only their own admins doc; a missing doc means no.
+        // Read in parallel so it adds no latency to login.
+        const [snap, admin] = await Promise.all([getDoc(userRef), fetchIsAdmin(uid)])
 
         if (snap.exists()) {
           const data = snap.data()
@@ -112,12 +128,14 @@ export function UserProvider({ children }: { children: ReactNode }) {
           }
 
           setError(null)
+          setIsAdmin(admin)
           setUser({ uid, handle, email })
         } else {
           // First-time user — create profile and handle mapping together
           const handle = await claimFreshHandle((h) => createProfile(db, uid, email, h))
           sessionStorage.setItem(SESSION_KEY, '1')
           setError(null)
+          setIsAdmin(admin)
           setUser({ uid, handle, email })
         }
       } catch (err) {
@@ -153,7 +171,7 @@ export function UserProvider({ children }: { children: ReactNode }) {
   const clearError = useCallback(() => setError(null), [])
 
   return (
-    <UserContext.Provider value={{ user, loading, error, clearError, checkBanned }}>
+    <UserContext.Provider value={{ user, isAdmin, loading, error, clearError, checkBanned }}>
       {children}
     </UserContext.Provider>
   )
