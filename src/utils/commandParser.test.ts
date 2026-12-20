@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { COMMANDS, matchCommands, parseCommand, type CommandResult } from './commandParser'
 
-const ctx = { uid: 'uid-1', handle: 'Silent_Kapul_42', email: 'a@upng.ac.pg' }
+const ctx = { handle: 'Silent_Kapul_42' }
 const run = (input: string): CommandResult => parseCommand(input, ctx)
 
 describe('matchCommands', () => {
@@ -27,12 +27,19 @@ describe('parseCommand', () => {
     for (const c of COMMANDS) expect(lines.some((l) => l.includes(c.name))).toBe(true)
   })
 
-  it('/whoami names the current handle and never the email', () => {
+  it('/whoami names the current handle', () => {
     const r = run('/whoami')
     expect(r).toMatchObject({ type: 'local', action: 'whoami' })
-    const text = (r.payload as { lines: string[] }).lines.join('\n')
-    expect(text).toContain(ctx.handle)
-    expect(text).not.toContain(ctx.email)
+    expect((r.payload as { lines: string[] }).lines.join('\n')).toContain(ctx.handle)
+  })
+
+  it('no firestore payload carries an identifier, only what the user typed', () => {
+    for (const input of ['/report @Wild_Muruk_10', '/poll "Q?"', '/vote yes', '/suggest "x"']) {
+      const r = run(input)
+      expect(r.type).toBe('firestore')
+      expect(Object.keys(r.payload)).toHaveLength(1)
+      expect(JSON.stringify(r.payload)).not.toMatch(/uid|email|Silent_Kapul_42/)
+    }
   })
 
   it('command names are case-insensitive and surrounding space is ignored', () => {
@@ -58,8 +65,8 @@ describe('parseCommand', () => {
       })
     })
 
-    it('needs an argument', () => {
-      expect(run('/report')).toMatchObject({ type: 'local', action: 'error' })
+    it.each(['/report', '/report @', '/report @' + 'x'.repeat(41)])('rejects %j', (input) => {
+      expect(run(input)).toMatchObject({ type: 'local', action: 'error' })
     })
   })
 
