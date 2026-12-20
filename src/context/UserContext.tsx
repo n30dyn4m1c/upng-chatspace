@@ -1,8 +1,10 @@
-import { createContext, useContext, useEffect, useState, ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useState, ReactNode } from 'react'
 import { onAuthStateChanged, signOut } from 'firebase/auth'
-import { doc, getDoc, setDoc, updateDoc, serverTimestamp } from 'firebase/firestore'
+import { doc, getDoc, updateDoc, serverTimestamp } from 'firebase/firestore'
 import { auth, db } from '../firebase'
-import { generateHandle } from '../utils/handle'
+import { createProfile, rotateHandle } from '../lib/writes'
+import { claimFreshHandle } from '../utils/claimHandle'
+import { BANNED_TEXT } from '../utils/writeErrors'
 
 export interface UserInfo {
   uid: string
@@ -15,20 +17,30 @@ interface UserContextValue {
   loading: boolean
   error: string | null
   clearError: () => void
+  /**
+   * Re-read the caller's own profile after the server refuses a write. If an
+   * admin has banned the account since login, sign out and say so, and
+   * resolve true. Otherwise resolve false and let the caller explain.
+   */
+  checkBanned: () => Promise<boolean>
 }
 
 // Marks the current browser session — cleared on [EXIT] so every fresh
 // login gets a brand-new identity, while a mid-chat page refresh keeps it.
-export const SESSION_KEY = 'chatspace-session'
+// v2: the first load after the security update must rotate, because only a
+// rotation writes the `handles` mapping the new rules need before posting.
+export const SESSION_KEY = 'chatspace-session-v2'
 
-// Any address on upng.ac.pg or a subdomain (student.upng.ac.pg, staff.upng.ac.pg, ...)
+// Any address on upng.ac.pg or a subdomain (student.upng.ac.pg, staff.upng.ac.pg, ...).
+// firestore.rules enforces the same check; this one just fails fast and politely.
 const DOMAIN_PATTERN = /@([a-z0-9-]+\.)*upng\.ac\.pg$/
 
 const UserContext = createContext<UserContextValue>({
   user: null,
   loading: true,
   error: null,
-  clearError: () => {}
+  clearError: () => {},
+  checkBanned: async () => false
 })
 
 export function UserProvider({ children }: { children: ReactNode }) {
@@ -54,7 +66,7 @@ export function UserProvider({ children }: { children: ReactNode }) {
       const email = firebaseUser.email ?? ''
 
       // Domain whitelist check — students, staff, any UPNG subdomain
-      if (!DOMAIN_PATTERN.test(email.toLowerCase())) {
+      if (!firebaseUser.emailVerified || !DOMAIN_PATTERN.test(email.toLowerCase())) {
         await signOut(auth).catch(() => {})
         setError('Access denied — sign in with a upng.ac.pg email address.')
         setUser(null)
@@ -62,17 +74,19 @@ export function UserProvider({ children }: { children: ReactNode }) {
         return
       }
 
+      const uid = firebaseUser.uid
+
       try {
-        const userRef = doc(db, 'users', firebaseUser.uid)
+        const userRef = doc(db, 'users', uid)
         const snap = await getDoc(userRef)
 
         if (snap.exists()) {
           const data = snap.data()
 
-          // Banned check
+          // Banned check (the rules refuse a banned user's writes regardless)
           if (data.banned === true) {
             await signOut(auth).catch(() => {})
-            setError('Access denied — this account has been suspended.')
+            setError(BANNED_TEXT)
             setUser(null)
             setLoading(false)
             return
@@ -84,13 +98,12 @@ export function UserProvider({ children }: { children: ReactNode }) {
           // The marker survives page refreshes but is cleared on [EXIT]
           // and gone when the browser tab/app is closed.
           if (sessionStorage.getItem(SESSION_KEY) === null) {
-            const fresh = generateHandle()
             try {
-              await updateDoc(userRef, { handle: fresh, lastSeen: serverTimestamp() })
-              handle = fresh
-            } catch {
+              handle = await claimFreshHandle((h) => rotateHandle(db, uid, h), { avoid: handle })
+            } catch (err) {
               // Rotation is best-effort — a transient write failure keeps the
               // previous handle rather than blocking entry to the chat
+              console.error('Handle rotation failed:', err)
             }
             sessionStorage.setItem(SESSION_KEY, '1')
           } else {
@@ -99,20 +112,13 @@ export function UserProvider({ children }: { children: ReactNode }) {
           }
 
           setError(null)
-          setUser({ uid: firebaseUser.uid, handle, email })
+          setUser({ uid, handle, email })
         } else {
-          // First-time user — create profile
-          const handle = generateHandle()
-          await setDoc(userRef, {
-            handle,
-            email,
-            createdAt: serverTimestamp(),
-            lastSeen: serverTimestamp(),
-            banned: false
-          })
+          // First-time user — create profile and handle mapping together
+          const handle = await claimFreshHandle((h) => createProfile(db, uid, email, h))
           sessionStorage.setItem(SESSION_KEY, '1')
           setError(null)
-          setUser({ uid: firebaseUser.uid, handle, email })
+          setUser({ uid, handle, email })
         }
       } catch (err) {
         console.error('Profile error:', err)
@@ -129,8 +135,25 @@ export function UserProvider({ children }: { children: ReactNode }) {
     }
   }, [])
 
+  const uid = user?.uid
+  const checkBanned = useCallback(async () => {
+    if (!uid) return false
+    try {
+      const snap = await getDoc(doc(db, 'users', uid))
+      if (snap.data()?.banned !== true) return false
+    } catch {
+      return false
+    }
+    sessionStorage.removeItem(SESSION_KEY)
+    await signOut(auth).catch(() => {})
+    setError(BANNED_TEXT)
+    return true
+  }, [uid])
+
+  const clearError = useCallback(() => setError(null), [])
+
   return (
-    <UserContext.Provider value={{ user, loading, error, clearError: () => setError(null) }}>
+    <UserContext.Provider value={{ user, loading, error, clearError, checkBanned }}>
       {children}
     </UserContext.Provider>
   )

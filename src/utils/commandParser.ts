@@ -1,35 +1,22 @@
-/** What a parsed command asks the caller to do. */
+/**
+ * What a parsed command asks the caller to do. Payloads carry only what the
+ * user typed; the caller adds its own handle when it writes. No uid or email
+ * ever passes through here.
+ */
 export type CommandResult =
   | { type: 'local'; action: 'help' | 'whoami'; payload: { lines: string[] } }
   | { type: 'local'; action: 'error'; payload: { text: string } }
   | { type: 'error'; action: 'unknown'; payload: { text: string } }
-  | {
-      type: 'firestore'
-      action: 'report'
-      payload: {
-        reporterUid: string
-        reporterHandle: string
-        targetHandle: string
-        resolved: boolean
-        messageSnapshot: null
-      }
-    }
-  | {
-      type: 'firestore'
-      action: 'poll'
-      payload: { question: string; creatorUid: string; creatorHandle: string }
-    }
-  | { type: 'firestore'; action: 'vote'; payload: { choice: 'yes' | 'no'; voterUid: string } }
-  | {
-      type: 'firestore'
-      action: 'suggest'
-      payload: { text: string; submitterUid: string; submitterHandle: string }
-    }
+  | { type: 'firestore'; action: 'report'; payload: { targetHandle: string } }
+  | { type: 'firestore'; action: 'poll'; payload: { question: string } }
+  | { type: 'firestore'; action: 'vote'; payload: { choice: 'yes' | 'no' } }
+  | { type: 'firestore'; action: 'suggest'; payload: { text: string } }
+
+/** Longest handle the rules accept in a report. */
+const MAX_TARGET = 40
 
 interface CommandContext {
-  uid: string
   handle: string
-  email: string
 }
 
 /**
@@ -115,17 +102,14 @@ export function parseCommand(input: string, context: CommandContext): CommandRes
         }
       }
       const targetHandle = args.startsWith('@') ? args.slice(1) : args
-      return {
-        type: 'firestore',
-        action: 'report',
-        payload: {
-          reporterUid: context.uid,
-          reporterHandle: context.handle,
-          targetHandle,
-          resolved: false,
-          messageSnapshot: null
+      if (!targetHandle || targetHandle.length > MAX_TARGET || /\s/.test(targetHandle)) {
+        return {
+          type: 'local',
+          action: 'error',
+          payload: { text: 'Usage: /report @Handle' }
         }
       }
+      return { type: 'firestore', action: 'report', payload: { targetHandle } }
     }
 
     case '/poll': {
@@ -140,11 +124,7 @@ export function parseCommand(input: string, context: CommandContext): CommandRes
       return {
         type: 'firestore',
         action: 'poll',
-        payload: {
-          question,
-          creatorUid: context.uid,
-          creatorHandle: context.handle
-        }
+        payload: { question }
       }
     }
 
@@ -160,7 +140,7 @@ export function parseCommand(input: string, context: CommandContext): CommandRes
       return {
         type: 'firestore',
         action: 'vote',
-        payload: { choice, voterUid: context.uid }
+        payload: { choice }
       }
     }
 
@@ -176,11 +156,7 @@ export function parseCommand(input: string, context: CommandContext): CommandRes
       return {
         type: 'firestore',
         action: 'suggest',
-        payload: {
-          text,
-          submitterUid: context.uid,
-          submitterHandle: context.handle
-        }
+        payload: { text }
       }
     }
 
