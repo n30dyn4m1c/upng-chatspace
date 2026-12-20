@@ -13,7 +13,8 @@
     "format:check": "prettier --check .",
     "test": "vitest run",
     "test:rules": "firebase emulators:exec --only firestore,auth --project demo-upng-chatspace \"vitest run --config vitest.rules.config.ts\"",
-    "emulators": "firebase emulators:start --only auth,firestore"
+    "emulators": "firebase emulators:start --only auth,firestore",
+    "migrate": "node --experimental-strip-types scripts/migrate-2026-12.ts"
   },
   "dependencies": {
     "firebase": "^12.19.0",
@@ -35,6 +36,7 @@
     "eslint-config-prettier": "^10.2.0",
     "eslint-plugin-react-hooks": "^7.1.1",
     "eslint-plugin-react-refresh": "^0.5.8",
+    "firebase-admin": "^14.7.0",
     "firebase-tools": "~15.40.0",
     "globals": "^17.15.0",
     "jsdom": "^31.3.0",

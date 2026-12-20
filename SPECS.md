@@ -64,17 +64,17 @@ Make the live UPNG Chatspace (anonymous, ephemeral campus chat) safe to grow. Th
 - No changes to the Firebase project settings, auth providers or authorized domains.
 
 ## Definition of done
-- [ ] Problems 1–9 each have rules tests that prove the bad action is **denied** and the legitimate action is **allowed**. All pass: `npm run test:rules`.
-- [ ] A signed-in non-admin can't read any doc that contains an email or uid, and no `messages` doc written by the new client contains a uid. A rules test covers the first part and a unit/integration test the second.
-- [ ] A non-UPNG or unverified account can't read or write any collection (rules tests).
-- [ ] An admin (a doc in `admins/`) can see reports with emails, ban and unban, and resolve reports. A non-admin gets nothing from `/admin`, including the lazy chunk's data reads (rules tests plus a component test).
-- [ ] `npm run lint`, `npm run typecheck`, `npm test`, `npm run test:rules` and `npm run build` all pass locally, with no lint warnings left suppressed without a comment.
-- [ ] `npm audit --omit=dev` shows 0 high/critical. The dev audit is either 0 high/critical or each remaining one is explained in Decisions.
-- [ ] `cd functions && npm run build` passes on the v2 API and Node 22.
-- [ ] CI workflow file is valid (checked with `actionlint` if available) and the deploy job needs the test job.
-- [ ] Manual smoke test on the emulator suite (`firebase emulators:start` plus `npm run dev` pointed at emulators with an env flag): sign in, send, poll and vote, report, rotate handle on re-login, admin bans the reporter's target, and the banned user can no longer post. Write the result in the TODO progress log.
-- [ ] README and DEPLOYMENT.md describe the new schema, admin bootstrap, migration steps and the safe order of deploys.
-- [ ] All work is on branch `claude/security-hardening-2026-12`, pushed, with no merge to `master`.
+- [x] Problems 1–9 each have rules tests that prove the bad action is **denied** and the legitimate action is **allowed**. All pass: `npm run test:rules`.
+- [x] A signed-in non-admin can't read any doc that contains an email or uid, and no `messages` doc written by the new client contains a uid. A rules test covers the first part and a unit/integration test the second.
+- [x] A non-UPNG or unverified account can't read or write any collection (rules tests).
+- [x] An admin (a doc in `admins/`) can see reports with emails, ban and unban, and resolve reports. A non-admin gets nothing from `/admin`, including the lazy chunk's data reads (rules tests plus a component test).
+- [x] `npm run lint`, `npm run typecheck`, `npm test`, `npm run test:rules` and `npm run build` all pass locally, with no lint warnings left suppressed without a comment.
+- [x] `npm audit --omit=dev` shows 0 high/critical. The dev audit is either 0 high/critical or each remaining one is explained in Decisions.
+- [x] `cd functions && npm run build` passes on the v2 API and Node 22.
+- [x] CI workflow file is valid (checked with `actionlint` if available) and the deploy job needs the test job.
+- [x] Manual smoke test on the emulator suite (`firebase emulators:start` plus `npm run dev` pointed at emulators with an env flag): sign in, send, poll and vote, report, rotate handle on re-login, admin bans the reporter's target, and the banned user can no longer post. Write the result in the TODO progress log.
+- [x] README and DEPLOYMENT.md describe the new schema, admin bootstrap, migration steps and the safe order of deploys.
+- [x] All work is on branch `claude/security-hardening-2026-12`, pushed, with no merge to `master`.
 
 ## How to verify
 - Install: `npm ci && (cd functions && npm ci)`
