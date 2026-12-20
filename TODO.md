@@ -3,7 +3,7 @@
 _Claude Code keeps this file updated. Read it first in every session._
 
 ## Status
-**Current milestone:** M1
+**Current milestone:** M2
 **Last updated:** 2026-12-20
 **Branch:** `claude/security-hardening-2026-12`
 **Blockers / questions for the user:** none
@@ -19,9 +19,9 @@ _Claude Code keeps this file updated. Read it first in every session._
 - [x] Verify: `firebase emulators:exec --only firestore "echo ok"` runs locally
 
 ### M1: Lint and unit tests on the current code
-- [ ] ESLint flat config (typescript-eslint, react-hooks, react-refresh) plus Prettier. Fix findings without changing behaviour
-- [ ] Vitest + jsdom. Unit tests for `commandParser` (every command, bad input, quoting), `identity` (deterministic hue/sigil, hue in 120–300°), handle generation format
-- [ ] Verify: `npm run lint && npm run typecheck && npm test`
+- [x] ESLint flat config (typescript-eslint, react-hooks, react-refresh) plus Prettier. Fix findings without changing behaviour
+- [x] Vitest + jsdom. Unit tests for `commandParser` (every command, bad input, quoting), `identity` (deterministic hue/sigil, hue in 120–300°), handle generation format
+- [x] Verify: `npm run lint && npm run typecheck && npm test`
 
 ### M2: Rules tests that reproduce the current holes
 - [ ] Set up `@firebase/rules-unit-testing` with helpers for: UPNG verified user, non-UPNG user, unverified user, banned user, admin
@@ -69,6 +69,7 @@ _Claude Code keeps this file updated. Read it first in every session._
 - 2026-12-20: Files created from a review of commit 9ea3f1f. Build passes, 0 tests, 17 audit findings (2 critical, 3 high).
 - 2026-12-20 M0: Baseline on master: `npm ci` ok, `npm run build` ok. Bundle (gzip): firebase 106.16 KB, react 52.25 KB, app 10.40 KB, css 5.39 KB → JS total 168.8 KB (precache 647.9 KiB). `npm audit`: 17 (2 critical, 3 high, 12 moderate).
 - 2026-12-20 M0: Upgraded Firebase 10→12, Vite 5→8, plugin-react 4→6, vite-plugin-pwa 0.20→2.0 early (see Decisions). Ported `manualChunks` to rolldown `codeSplitting.groups`; firebase/react chunks still split, `/__/` denylist still in `sw.js`. Added firebase-tools 15.40, emulator config, `firestore.indexes.json`, `VITE_USE_EMULATORS`, scripts, vitest configs. Verified `firebase emulators:exec --only firestore "echo ok"` and `npm run typecheck`.
+- 2026-12-20 M1: ESLint 10 flat config (typescript-eslint, react-hooks 7, react-refresh) + Prettier (matches the existing no-semicolon style). Fixed 5 errors without behaviour change: set-state-in-effect in Composer/Login (state adjusted during render / lazy init), impure `Date.now()` in render, `any` in `CommandResult` (now a typed union), unused arg in functions. Two react-refresh warnings suppressed with a comment (hooks beside their providers). Extracted `generateHandle` to `src/utils/handle.ts`. 33 unit tests (commandParser, identity, handle). Verified lint, typecheck, test, build.
 
 ## Decisions
 <!-- Non-obvious choices made during the run, each with a one-line reason. -->
